@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Calendar,
   CheckSquare,
@@ -24,11 +24,16 @@ import {
   triggerBrowserLocationNotification,
 } from './data/locationService';
 import {
+  applyCloudStateSnapshot,
   fetchLatestWatchGpsFromBackend,
   loadAppData,
+  loadSyncMeta,
+  mergeSyncMetaFromCloud,
+  recordLocalChangesForSync,
   resetAppData,
   saveAppData,
-  syncNotesWithBackend,
+  saveSyncMeta,
+  syncAppStateWithBackend,
   testBackendConnection,
 } from './data/storage';
 import {
@@ -70,13 +75,100 @@ export const App: React.FC = () => {
   const [coachOpen, setCoachOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [coachPrefill, setCoachPrefill] = useState<string | null>(null);
-  const [deletedNoteIds, setDeletedNoteIds] = useState<string[]>([]);
   const [lastGpsCoords, setLastGpsCoords] = useState<{
     latitude: number;
     longitude: number;
     speed: number | null;
     source?: string;
   } | null>(null);
+
+  const dataRef = useRef<FollowUpAppData>(data);
+  const localRevisionRef = useRef(0);
+  const syncInFlightRef = useRef(false);
+  const debounceSyncTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    dataRef.current = data;
+  }, [data]);
+
+  const performFullCloudSync = useCallback(async (showToastOnResult: boolean) => {
+    if (syncInFlightRef.current) return;
+    const snapshot = dataRef.current;
+    syncInFlightRef.current = true;
+    const startRevision = localRevisionRef.current;
+    const startTimeMs = Date.now();
+    try {
+      const res = await syncAppStateWithBackend(snapshot.backendUrl, snapshot.appSecret, snapshot);
+      if (res.ok && res.payload) {
+        mergeSyncMetaFromCloud(res.sectionUpdatedAt, res.flushedDeletedIds);
+        let dirtySections: Set<string> | undefined;
+        if (localRevisionRef.current !== startRevision) {
+          const latestMeta = loadSyncMeta();
+          dirtySections = new Set(
+            Object.entries(latestMeta.sectionUpdatedAt)
+              .filter(([, ts]) => ts >= startTimeMs)
+              .map(([k]) => k)
+          );
+        }
+        const now = new Date();
+        const stamp = `Synced all at ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        setData((prev) => {
+          const next = applyCloudStateSnapshot(prev, res.payload, dirtySections);
+          const finalData: FollowUpAppData = { ...next, lastSyncedLabel: stamp };
+          dataRef.current = finalData;
+          saveAppData(finalData);
+          return finalData;
+        });
+        if (showToastOnResult) {
+          setToast(res.message);
+        }
+      } else if (showToastOnResult) {
+        setData((prev) => {
+          const next = { ...prev, lastSyncedLabel: res.message };
+          dataRef.current = next;
+          saveAppData(next);
+          return next;
+        });
+        setToast(res.message);
+      }
+    } finally {
+      syncInFlightRef.current = false;
+    }
+  }, []);
+
+  const scheduleDebouncedCloudSync = useCallback(() => {
+    if (debounceSyncTimerRef.current !== null) {
+      window.clearTimeout(debounceSyncTimerRef.current);
+    }
+    debounceSyncTimerRef.current = window.setTimeout(() => {
+      debounceSyncTimerRef.current = null;
+      void performFullCloudSync(false);
+    }, 1200);
+  }, [performFullCloudSync]);
+
+  useEffect(() => {
+    void performFullCloudSync(false);
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void performFullCloudSync(false);
+      }
+    }, 20000);
+    const handleFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void performFullCloudSync(false);
+      }
+    };
+    window.addEventListener('focus', handleFocusOrVisible);
+    document.addEventListener('visibilitychange', handleFocusOrVisible);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', handleFocusOrVisible);
+      document.removeEventListener('visibilitychange', handleFocusOrVisible);
+      if (debounceSyncTimerRef.current !== null) {
+        window.clearTimeout(debounceSyncTimerRef.current);
+      }
+    };
+  }, [performFullCloudSync]);
 
   useEffect(() => {
     const id = window.setInterval(() => setNowTick(new Date()), 1000);
@@ -90,11 +182,21 @@ export const App: React.FC = () => {
   }, [toast]);
 
   const updateData = (updater: (prev: FollowUpAppData) => FollowUpAppData) => {
+    let changed = false;
     setData((prev) => {
       const next = updater(prev);
+      if (next !== prev) {
+        changed = true;
+        recordLocalChangesForSync(prev, next);
+        localRevisionRef.current += 1;
+      }
+      dataRef.current = next;
       saveAppData(next);
       return next;
     });
+    if (changed) {
+      scheduleDebouncedCloudSync();
+    }
   };
 
   const toggleDailyHabit = (id: string) => {
@@ -193,9 +295,8 @@ export const App: React.FC = () => {
   };
 
   const handleSelectLocation = (location: TaskLocation) => {
-    const nextData: FollowUpAppData = { ...data, activeLocation: location };
-    saveAppData(nextData);
-    setData(nextData);
+    const nextData: FollowUpAppData = { ...dataRef.current, activeLocation: location };
+    updateData((d) => ({ ...d, activeLocation: location }));
     void notifyForLocation(location, nextData);
   };
 
@@ -315,33 +416,11 @@ export const App: React.FC = () => {
   };
 
   const handleSyncNotes = () => {
-    void (async () => {
-      const res = await syncNotesWithBackend(
-        data.backendUrl,
-        data.appSecret,
-        data.sharedNotes,
-        deletedNoteIds
-      );
-      if (res.ok && res.notes) {
-        const now = new Date();
-        const stamp = `Synced at ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-        setDeletedNoteIds([]);
-        updateData((d) => ({
-          ...d,
-          sharedNotes: res.notes!.map((n) => ({
-            ...n,
-            syncStatus: 'SYNCED',
-          })),
-          lastSyncedLabel: stamp,
-        }));
-      } else {
-        updateData((d) => ({
-          ...d,
-          lastSyncedLabel: res.message,
-        }));
-      }
-      setToast(res.message);
-    })();
+    if (debounceSyncTimerRef.current !== null) {
+      window.clearTimeout(debounceSyncTimerRef.current);
+      debounceSyncTimerRef.current = null;
+    }
+    void performFullCloudSync(true);
   };
 
   const handleTestBackend = () => {
@@ -571,7 +650,15 @@ export const App: React.FC = () => {
             type="button"
             className="btn"
             onClick={() => {
-              setData(resetAppData());
+              if (debounceSyncTimerRef.current !== null) {
+                window.clearTimeout(debounceSyncTimerRef.current);
+                debounceSyncTimerRef.current = null;
+              }
+              saveSyncMeta({ sectionUpdatedAt: {}, deletedIds: {} });
+              const fresh = resetAppData();
+              dataRef.current = fresh;
+              localRevisionRef.current += 1;
+              setData(fresh);
               setToast('Reset all modules to clean defaults.');
             }}
           >
@@ -935,8 +1022,8 @@ export const App: React.FC = () => {
                 priority: TaskPriority,
                 subjectId
               ) => {
-                const nextData: FollowUpAppData = {
-                  ...data,
+                updateData((d) => ({
+                  ...d,
                   todos: [
                     {
                       id: `td_${Date.now()}`,
@@ -949,11 +1036,9 @@ export const App: React.FC = () => {
                       isCompleted: false,
                       createdAtMillis: Date.now(),
                     },
-                    ...data.todos,
+                    ...d.todos,
                   ],
-                };
-                saveAppData(nextData);
-                setData(nextData);
+                }));
                 setToast(`Added ${category.toLowerCase()} task tagged for ${location}.`);
               }}
               onToggleTodo={(id) =>
@@ -1404,7 +1489,6 @@ export const App: React.FC = () => {
                 }))
               }
               onDeleteSharedNote={(id) => {
-                setDeletedNoteIds((prev) => [...prev, id]);
                 updateData((d) => ({
                   ...d,
                   sharedNotes: d.sharedNotes.filter((n) => n.id !== id),

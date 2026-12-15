@@ -1,10 +1,10 @@
-import {
+import type {
   ExamType,
   FollowUpAppData,
   SharedNote,
   SubjectInfo,
   SubjectSyllabus,
-} from '../types/planner';
+} from '../types/planner.ts';
 import {
   createDefaultDailyHabits,
   createDefaultFoodCatalog,
@@ -14,9 +14,9 @@ import {
   createPaavaiSubjects,
   createPaavaiSyllabi,
   createSeedData,
-} from '../domain/seedData';
-import { ParsedExamDraft } from '../domain/examTimetableParser';
-import { DEFAULT_LOCATION_TIME_WINDOWS } from './locationService';
+} from '../domain/seedData.ts';
+import type { ParsedExamDraft } from '../domain/examTimetableParser.ts';
+import { DEFAULT_LOCATION_TIME_WINDOWS } from './locationService.ts';
 
 const STORAGE_KEY = 'dawn_web_state_v2';
 const LEGACY_STORAGE_KEY = 'followup_web_state_v2';
@@ -145,6 +145,331 @@ export function saveAppData(data: FollowUpAppData): void {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
   } catch {
     // Ignore storage quota errors gracefully
+  }
+}
+
+export const SYNC_META_KEY = 'dawn_sync_meta_v1';
+
+export interface SyncMeta {
+  sectionUpdatedAt: Record<string, number>;
+  deletedIds: Record<string, string[]>;
+}
+
+const SYNC_ID_COLLECTIONS = [
+  'subjects',
+  'periods',
+  'routineBlocks',
+  'exams',
+  'calendarNotes',
+  'todos',
+  'dailyHabits',
+  'foodCatalog',
+  'foodLogs',
+  'workoutExercises',
+  'timeLogs',
+  'sharedNotes',
+  'journalEntries',
+  'contacts',
+] as const;
+
+const SYNC_MAP_SECTIONS = ['attendanceRecords', 'examGapSchedules'] as const;
+
+const SYNC_TRACKED_SECTIONS = [
+  ...SYNC_ID_COLLECTIONS,
+  ...SYNC_MAP_SECTIONS,
+  'syllabi',
+  'zonePoints',
+  'workoutHistoryDates',
+  'config',
+  'activeTimer',
+  'currentWidgetActivity',
+  'activeLocation',
+  'locationTimeWindows',
+] as const;
+
+export function loadSyncMeta(): SyncMeta {
+  try {
+    const raw = localStorage.getItem(SYNC_META_KEY);
+    if (!raw) return { sectionUpdatedAt: {}, deletedIds: {} };
+    const parsed = JSON.parse(raw) as Partial<SyncMeta>;
+    return {
+      sectionUpdatedAt:
+        parsed.sectionUpdatedAt && typeof parsed.sectionUpdatedAt === 'object'
+          ? { ...parsed.sectionUpdatedAt }
+          : {},
+      deletedIds:
+        parsed.deletedIds && typeof parsed.deletedIds === 'object'
+          ? Object.fromEntries(
+              Object.entries(parsed.deletedIds).map(([k, v]) => [k, Array.isArray(v) ? [...v] : []])
+            )
+          : {},
+    };
+  } catch {
+    return { sectionUpdatedAt: {}, deletedIds: {} };
+  }
+}
+
+export function saveSyncMeta(meta: SyncMeta): void {
+  try {
+    localStorage.setItem(SYNC_META_KEY, JSON.stringify(meta));
+  } catch {
+    // Ignore storage quota errors gracefully
+  }
+}
+
+export function recordLocalChangesForSync(
+  prev: FollowUpAppData,
+  next: FollowUpAppData,
+  nowMs: number = Date.now()
+): SyncMeta {
+  const meta = loadSyncMeta();
+  const prevRec = prev as unknown as Record<string, unknown>;
+  const nextRec = next as unknown as Record<string, unknown>;
+
+  for (const section of SYNC_TRACKED_SECTIONS) {
+    if (
+      prevRec[section] !== nextRec[section] &&
+      JSON.stringify(prevRec[section]) !== JSON.stringify(nextRec[section])
+    ) {
+      meta.sectionUpdatedAt[section] = Math.max(meta.sectionUpdatedAt[section] ?? 0, nowMs);
+    }
+  }
+
+  for (const col of SYNC_ID_COLLECTIONS) {
+    const prevItems = (prevRec[col] as Array<{ id?: string }> | undefined) ?? [];
+    const nextItems = (nextRec[col] as Array<{ id?: string }> | undefined) ?? [];
+    const nextIds = new Set(nextItems.map((item) => item?.id).filter((id): id is string => Boolean(id)));
+    const existingDeleted = new Set((meta.deletedIds[col] ?? []).filter((id) => !nextIds.has(id)));
+    for (const item of prevItems) {
+      if (item?.id && !nextIds.has(item.id)) {
+        existingDeleted.add(item.id);
+      }
+    }
+    if (existingDeleted.size > 0) {
+      meta.deletedIds[col] = Array.from(existingDeleted);
+    } else {
+      delete meta.deletedIds[col];
+    }
+  }
+
+  for (const mapKey of SYNC_MAP_SECTIONS) {
+    const prevMap = (prevRec[mapKey] as Record<string, unknown> | undefined) ?? {};
+    const nextMap = (nextRec[mapKey] as Record<string, unknown> | undefined) ?? {};
+    const nextKeys = new Set(Object.keys(nextMap));
+    const existingDeleted = new Set((meta.deletedIds[mapKey] ?? []).filter((k) => !nextKeys.has(k)));
+    for (const key of Object.keys(prevMap)) {
+      if (!nextKeys.has(key)) {
+        existingDeleted.add(key);
+      }
+    }
+    if (existingDeleted.size > 0) {
+      meta.deletedIds[mapKey] = Array.from(existingDeleted);
+    } else {
+      delete meta.deletedIds[mapKey];
+    }
+  }
+
+  saveSyncMeta(meta);
+  return meta;
+}
+
+export function applyCloudStateSnapshot(
+  localData: FollowUpAppData,
+  cloudPayload: Record<string, unknown> | null | undefined,
+  dirtySections?: Set<string>
+): FollowUpAppData {
+  if (!cloudPayload || Object.keys(cloudPayload).length === 0) {
+    return localData;
+  }
+
+  const raw: Record<string, unknown> = { ...localData };
+  const localRec = localData as unknown as Record<string, unknown>;
+
+  for (const [key, value] of Object.entries(cloudPayload)) {
+    if (
+      value === undefined ||
+      key === 'classmates' ||
+      key === 'backendUrl' ||
+      key === 'laptopSyncEndpoint' ||
+      key === 'appSecret' ||
+      key === 'lastSyncedLabel' ||
+      key === 'gpsAutoTrackingEnabled'
+    ) {
+      continue;
+    }
+    if (dirtySections?.has(key)) continue;
+    raw[key] = value;
+  }
+
+  if (
+    !dirtySections?.has('contacts') &&
+    !Array.isArray(cloudPayload.contacts) &&
+    Array.isArray(cloudPayload.classmates)
+  ) {
+    raw.contacts = cloudPayload.classmates;
+  }
+
+  if (Array.isArray(raw.subjects)) {
+    raw.subjects = (raw.subjects as Array<Record<string, unknown>>).map((subj) => {
+      if (typeof subj?.colorHex === 'number') {
+        const hex = ((subj.colorHex >>> 0) & 0xffffff).toString(16).padStart(6, '0').toUpperCase();
+        return { ...subj, colorHex: `#${hex}` };
+      }
+      return subj;
+    });
+  }
+
+  const migrated = migrateLoadedState(raw as Partial<FollowUpAppData>, createSeedData());
+  return {
+    ...migrated,
+    sharedNotes: dirtySections?.has('sharedNotes')
+      ? (localRec.sharedNotes as FollowUpAppData['sharedNotes'])
+      : migrated.sharedNotes.map((n) => ({ ...n, syncStatus: 'SYNCED' })),
+    backendUrl: localData.backendUrl,
+    appSecret: localData.appSecret,
+    lastSyncedLabel: localData.lastSyncedLabel,
+    gpsAutoTrackingEnabled: localData.gpsAutoTrackingEnabled,
+  };
+}
+
+export function mergeSyncMetaFromCloud(
+  serverSectionUpdatedAt: Record<string, number> | undefined,
+  flushedDeletedIds: Record<string, string[]>
+): SyncMeta {
+  const current = loadSyncMeta();
+  for (const [bucket, flushedList] of Object.entries(flushedDeletedIds)) {
+    const flushedSet = new Set(flushedList);
+    const remaining = (current.deletedIds[bucket] ?? []).filter((id) => !flushedSet.has(id));
+    if (remaining.length > 0) {
+      current.deletedIds[bucket] = remaining;
+    } else {
+      delete current.deletedIds[bucket];
+    }
+  }
+  if (serverSectionUpdatedAt && typeof serverSectionUpdatedAt === 'object') {
+    for (const [section, ts] of Object.entries(serverSectionUpdatedAt)) {
+      const numericTs = Number(ts) || 0;
+      if (numericTs > (current.sectionUpdatedAt[section] ?? 0)) {
+        current.sectionUpdatedAt[section] = numericTs;
+      }
+    }
+  }
+  saveSyncMeta(current);
+  return current;
+}
+
+export async function pullAppStateFromBackend(
+  backendUrl: string,
+  appSecret: string
+): Promise<{
+  ok: boolean;
+  payload?: Record<string, unknown> | null;
+  sectionUpdatedAt?: Record<string, number>;
+  updatedAtEpochMillis?: number;
+  message: string;
+}> {
+  const baseUrl = resolveBackendBaseUrl(backendUrl);
+  if (!baseUrl) {
+    return { ok: false, message: 'Enter your Backend URL in Settings first.' };
+  }
+  try {
+    const res = await fetch(`${baseUrl}/sync/state`, {
+      method: 'GET',
+      headers: {
+        'x-app-secret': appSecret.trim(),
+      },
+    });
+    const raw = (await res.json()) as {
+      error?: string;
+      payload?: Record<string, unknown> | null;
+      sectionUpdatedAt?: Record<string, number>;
+      updatedAtEpochMillis?: number;
+    };
+    if (!res.ok) {
+      return { ok: false, message: raw.error ?? `Cloud pull failed (${res.status})` };
+    }
+    return {
+      ok: true,
+      payload: raw.payload ?? null,
+      sectionUpdatedAt: raw.sectionUpdatedAt ?? {},
+      updatedAtEpochMillis: raw.updatedAtEpochMillis ?? 0,
+      message: 'Pulled latest Dawn cloud state.',
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      message: err instanceof Error ? err.message : 'Network error pulling cloud state.',
+    };
+  }
+}
+
+export async function syncAppStateWithBackend(
+  backendUrl: string,
+  appSecret: string,
+  data: FollowUpAppData,
+  metaInput?: SyncMeta
+): Promise<{
+  ok: boolean;
+  payload?: Record<string, unknown>;
+  sectionUpdatedAt?: Record<string, number>;
+  updatedAtEpochMillis?: number;
+  flushedDeletedIds: Record<string, string[]>;
+  message: string;
+}> {
+  const baseUrl = resolveBackendBaseUrl(backendUrl);
+  const meta = metaInput ?? loadSyncMeta();
+  const flushedDeletedIds = Object.fromEntries(
+    Object.entries(meta.deletedIds).map(([k, v]) => [k, [...v]])
+  );
+  if (!baseUrl) {
+    return {
+      ok: false,
+      flushedDeletedIds: {},
+      message: 'Enter your Backend URL in Settings first.',
+    };
+  }
+  const { backendUrl: _b, appSecret: _s, lastSyncedLabel: _l, ...syncPayload } = data;
+  try {
+    const res = await fetch(`${baseUrl}/sync/state`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-app-secret': appSecret.trim(),
+      },
+      body: JSON.stringify({
+        payload: syncPayload,
+        deletedIds: flushedDeletedIds,
+        sectionUpdatedAt: meta.sectionUpdatedAt,
+      }),
+    });
+    const raw = (await res.json()) as {
+      ok?: boolean;
+      error?: string;
+      payload?: Record<string, unknown>;
+      sectionUpdatedAt?: Record<string, number>;
+      updatedAtEpochMillis?: number;
+    };
+    if (!res.ok || !raw.ok) {
+      return {
+        ok: false,
+        flushedDeletedIds: {},
+        message: raw.error ?? `Cloud sync failed (${res.status})`,
+      };
+    }
+    return {
+      ok: true,
+      payload: raw.payload,
+      sectionUpdatedAt: raw.sectionUpdatedAt ?? {},
+      updatedAtEpochMillis: raw.updatedAtEpochMillis ?? Date.now(),
+      flushedDeletedIds,
+      message: 'Synced all Dawn data with cloud.',
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      flushedDeletedIds: {},
+      message: err instanceof Error ? err.message : 'Network error syncing with cloud.',
+    };
   }
 }
 

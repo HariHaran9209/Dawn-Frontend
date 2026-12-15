@@ -1140,7 +1140,7 @@ export const HubTab: React.FC<HubTabProps> = ({
           <div className="card card-variant">
             <div className="section-header">
               <div>
-                <h3 className="section-title">Shared Notes (Cloud Sync)</h3>
+                <h3 className="section-title">Cloud Sync & Shared Notes</h3>
                 <p className="section-subtitle">{data.lastSyncedLabel}</p>
               </div>
               <div className="chip-row">
@@ -1155,7 +1155,7 @@ export const HubTab: React.FC<HubTabProps> = ({
                   <Wifi size={15} /> Test Server
                 </button>
                 <button type="button" className="btn btn-primary" onClick={onSyncNotesWithBackend}>
-                  <RefreshCw size={15} /> Sync Now
+                  <RefreshCw size={15} /> Sync All Now
                 </button>
               </div>
             </div>

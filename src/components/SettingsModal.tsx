@@ -559,7 +559,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 Test Cloud Server
               </button>
               <button type="button" className="btn btn-primary" onClick={onSyncNotes}>
-                <RefreshCw size={15} /> Sync Shared Notes Now
+                <RefreshCw size={15} /> Sync All Data Now
               </button>
             </div>
           </div>
