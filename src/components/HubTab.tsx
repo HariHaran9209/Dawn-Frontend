@@ -1072,7 +1072,7 @@ export const HubTab: React.FC<HubTabProps> = ({
                   key={note.id}
                   className="card"
                   style={{
-                    borderColor: note.isPinned ? 'rgba(168, 199, 250, 0.5)' : 'var(--outline)',
+                    borderColor: note.isPinned ? 'rgba(255, 255, 255, 0.32)' : 'var(--outline)',
                   }}
                 >
                   <div className="section-header">

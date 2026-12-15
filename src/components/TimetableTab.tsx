@@ -390,9 +390,9 @@ export const TimetableTab: React.FC<TimetableTabProps> = ({
             {selectedSchedule.gapDayInfo?.mode === 'COACHING_CLASS' && (
               <div
                 style={{
-                  background: 'rgba(35, 65, 112, 0.45)',
-                  border: '1px solid rgba(168, 199, 250, 0.45)',
-                  borderRadius: 14,
+                  background: 'rgba(255, 255, 255, 0.085)',
+                  border: '1px solid rgba(255, 255, 255, 0.2)',
+                  borderRadius: 16,
                   padding: '10px 14px',
                 }}
               >
@@ -470,11 +470,11 @@ export const TimetableTab: React.FC<TimetableTabProps> = ({
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     borderColor: isCurrent
-                      ? 'var(--mint)'
+                      ? 'rgba(126, 240, 191, 0.45)'
                       : isNext
-                        ? 'var(--primary)'
+                        ? 'rgba(255, 255, 255, 0.28)'
                         : 'var(--outline)',
-                    background: isCurrent ? 'rgba(35, 65, 112, 0.35)' : 'var(--surface)',
+                    background: isCurrent ? 'rgba(255, 255, 255, 0.095)' : 'var(--surface)',
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -632,8 +632,8 @@ export const TimetableTab: React.FC<TimetableTabProps> = ({
           <div
             className="card"
             style={{
-              background: 'rgba(35, 65, 112, 0.45)',
-              borderColor: 'rgba(168, 199, 250, 0.4)',
+              background: 'linear-gradient(145deg, rgba(255, 255, 255, 0.095) 0%, rgba(255, 255, 255, 0.03) 100%)',
+              borderColor: 'rgba(255, 255, 255, 0.2)',
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--amber)', fontWeight: 700, fontSize: '0.82rem' }}>
@@ -1229,8 +1229,8 @@ export const TimetableTab: React.FC<TimetableTabProps> = ({
               <div
                 className="card"
                 style={{
-                  background: 'rgba(35, 65, 112, 0.3)',
-                  borderColor: 'rgba(168, 199, 250, 0.45)',
+                  background: 'rgba(255, 255, 255, 0.075)',
+                  borderColor: 'rgba(255, 255, 255, 0.22)',
                   padding: 12,
                 }}
               >

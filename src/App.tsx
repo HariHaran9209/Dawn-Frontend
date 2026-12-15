@@ -568,12 +568,21 @@ export const App: React.FC = () => {
       <div className="main-area">
         <header className="topbar">
           <div className="topbar-left">
-            <strong style={{ fontSize: '1.05rem' }}>
+            <strong style={{ fontSize: '1.05rem', letterSpacing: '-0.01em' }}>
               {navItems.find((n) => n.id === tab)?.label}
             </strong>
-            <span className="pill pill-primary">{dayBadgeText}</span>
-            <span className="pill pill-mint">
-              {isOnLeaveToday ? 'GPS PAUSED (LEAVE)' : data.activeLocation}
+            <span className="pill">{dayBadgeText}</span>
+            <span className="pill">
+              <span
+                className="dot"
+                style={{
+                  background: isOnLeaveToday ? 'var(--amber)' : 'var(--mint)',
+                  boxShadow: isOnLeaveToday
+                    ? '0 0 8px rgba(255, 196, 120, 0.7)'
+                    : '0 0 8px rgba(126, 240, 191, 0.7)',
+                }}
+              />
+              {isOnLeaveToday ? 'GPS PAUSED' : data.activeLocation}
             </span>
             {data.config.examPauseMode !== 'NONE' && (
               <span className="pill pill-purple">{data.config.examPauseMode} Window</span>

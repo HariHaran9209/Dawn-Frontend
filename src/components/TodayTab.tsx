@@ -179,8 +179,9 @@ export const TodayTab: React.FC<TodayTabProps> = ({
               </div>
               <div
                 style={{
-                  background: 'var(--mint-bg)',
-                  borderRadius: 14,
+                  background: 'rgba(126, 240, 191, 0.1)',
+                  border: '1px solid rgba(126, 240, 191, 0.24)',
+                  borderRadius: 16,
                   padding: '10px 14px',
                   textAlign: 'center',
                 }}
@@ -188,7 +189,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                 <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--mint)' }}>
                   {formatDurationHms(classStatus.remainingSecondsInCurrent)}
                 </div>
-                <div style={{ fontSize: '0.72rem', color: '#a7f3d0' }}>till ends</div>
+                <div style={{ fontSize: '0.72rem', color: 'rgba(126, 240, 191, 0.8)' }}>till ends</div>
               </div>
             </div>
             <div className="progress-track">
@@ -236,7 +237,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
         {/* Next Class Bar */}
         <div
           style={{
-            background: 'rgba(15, 17, 21, 0.72)',
+            background: 'rgba(255, 255, 255, 0.045)',
             border: '1px solid var(--outline)',
             borderRadius: 14,
             padding: '10px 14px',
@@ -550,8 +551,8 @@ export const TodayTab: React.FC<TodayTabProps> = ({
       <div
         className="card"
         style={{
-          background: 'rgba(35, 65, 112, 0.35)',
-          borderColor: 'rgba(168, 199, 250, 0.35)',
+          background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.03) 100%)',
+          borderColor: 'rgba(255, 255, 255, 0.18)',
           cursor: 'pointer',
           flexDirection: 'row',
           alignItems: 'center',
@@ -564,12 +565,13 @@ export const TodayTab: React.FC<TodayTabProps> = ({
             width: 42,
             height: 42,
             borderRadius: 999,
-            background: 'var(--primary)',
-            color: '#062e6f',
+            background: 'rgba(255, 255, 255, 0.92)',
+            color: '#07090d',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             flexShrink: 0,
+            boxShadow: '0 6px 18px rgba(255, 255, 255, 0.16)',
           }}
         >
           <Sparkles size={20} />
