@@ -179,17 +179,17 @@ export const TodayTab: React.FC<TodayTabProps> = ({
               </div>
               <div
                 style={{
-                  background: 'rgba(126, 240, 191, 0.1)',
-                  border: '1px solid rgba(126, 240, 191, 0.24)',
+                  background: 'rgba(255, 255, 255, 0.085)',
+                  border: '1px solid rgba(255, 255, 255, 0.22)',
                   borderRadius: 16,
                   padding: '10px 14px',
                   textAlign: 'center',
                 }}
               >
-                <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--mint)' }}>
+                <div style={{ fontSize: '1.25rem', fontWeight: 700, color: '#ffffff' }}>
                   {formatDurationHms(classStatus.remainingSecondsInCurrent)}
                 </div>
-                <div style={{ fontSize: '0.72rem', color: 'rgba(126, 240, 191, 0.8)' }}>till ends</div>
+                <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>till ends</div>
               </div>
             </div>
             <div className="progress-track">
@@ -276,7 +276,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
 
       {/* Personal Calendar Reminders Banner */}
       {upcomingCalendarReminders.length > 0 && (
-        <div className="card" style={{ borderColor: 'rgba(255, 213, 79, 0.45)' }}>
+        <div className="card">
           <div className="section-header">
             <div>
               <h3 className="section-title">Upcoming Personal Events &amp; Reminders</h3>

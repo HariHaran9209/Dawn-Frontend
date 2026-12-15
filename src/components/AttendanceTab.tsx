@@ -432,9 +432,9 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
                         key={note.id}
                         style={{
                           background: 'var(--surface)',
-                          borderRadius: 12,
+                          borderRadius: 14,
                           padding: '8px 12px',
-                          borderLeft: `4px solid ${meta.colorHex}`,
+                          border: '1px solid var(--outline)',
                           display: 'flex',
                           justifyContent: 'space-between',
                           alignItems: 'center',
@@ -573,7 +573,6 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
                       className="card"
                       style={{
                         background: 'var(--surface-variant)',
-                        borderLeft: `4px solid ${meta.colorHex}`,
                         cursor: 'pointer',
                       }}
                       onClick={() => setSelectedDateIso(note.dateIso)}

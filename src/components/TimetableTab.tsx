@@ -369,9 +369,9 @@ export const TimetableTab: React.FC<TimetableTabProps> = ({
             {selectedSchedule.examOnDay && (
               <div
                 style={{
-                  background: 'var(--purple-bg)',
-                  border: '1px solid rgba(206, 147, 216, 0.45)',
-                  borderRadius: 14,
+                  background: 'rgba(255, 255, 255, 0.08)',
+                  border: '1px solid rgba(255, 255, 255, 0.2)',
+                  borderRadius: 16,
                   padding: '10px 14px',
                 }}
               >
@@ -437,11 +437,11 @@ export const TimetableTab: React.FC<TimetableTabProps> = ({
                           width: 4,
                           height: 36,
                           borderRadius: 99,
-                          background: cat.colorHex,
+                          background: 'rgba(255, 255, 255, 0.35)',
                         }}
                       />
                       <div>
-                        <div style={{ fontSize: '0.75rem', color: cat.colorHex, fontWeight: 600 }}>
+                        <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 600 }}>
                           {block.startTime} – {block.endTime} • {cat.label}
                         </div>
                         <div style={{ fontWeight: 600 }}>{block.title}</div>
@@ -470,7 +470,7 @@ export const TimetableTab: React.FC<TimetableTabProps> = ({
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     borderColor: isCurrent
-                      ? 'rgba(126, 240, 191, 0.45)'
+                      ? 'rgba(255, 255, 255, 0.42)'
                       : isNext
                         ? 'rgba(255, 255, 255, 0.28)'
                         : 'var(--outline)',
@@ -483,7 +483,7 @@ export const TimetableTab: React.FC<TimetableTabProps> = ({
                         width: 4,
                         height: 46,
                         borderRadius: 99,
-                        background: subj?.colorHex ?? '#7AA7FF',
+                        background: isCurrent ? '#ffffff' : 'rgba(255, 255, 255, 0.35)',
                       }}
                     />
                     <div>

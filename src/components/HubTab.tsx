@@ -659,7 +659,7 @@ export const HubTab: React.FC<HubTabProps> = ({
                 style={{
                   fontSize: '2.5rem',
                   fontWeight: 800,
-                  color: TIME_CATEGORIES[data.activeTimer.category].colorHex,
+                  color: '#ffffff',
                 }}
               >
                 {formatDurationHms(activeTimerElapsedSeconds)}
@@ -725,7 +725,7 @@ export const HubTab: React.FC<HubTabProps> = ({
                     <div className="progress-track">
                       <div
                         className="progress-fill"
-                        style={{ width: `${pct}%`, background: meta.colorHex }}
+                        style={{ width: `${pct}%`, background: '#ffffff' }}
                       />
                     </div>
                   </div>
@@ -756,7 +756,7 @@ export const HubTab: React.FC<HubTabProps> = ({
                       {entry.dateIso} • {meta.label}
                     </div>
                   </div>
-                  <span style={{ fontWeight: 700, color: meta.colorHex }}>
+                  <span style={{ fontWeight: 700, color: '#ffffff' }}>
                     {formatMinutesReadable(entry.durationMinutes)}
                   </span>
                 </div>
@@ -838,7 +838,7 @@ export const HubTab: React.FC<HubTabProps> = ({
                 >
                   <div>
                     <div style={{ fontWeight: 700 }}>{courseName}</div>
-                    <div style={{ fontSize: '0.8rem', color: subj?.colorHex ?? 'var(--primary)' }}>
+                    <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
                       {syl.totalPeriods ? `${syl.totalPeriods} periods • ` : 'Periods: TBA (edit in Settings) • '}
                       {sTotal > 0 ? `${sDone}/${sTotal} concepts (${pct}%)` : 'No units entered yet'}
                     </div>
@@ -850,7 +850,7 @@ export const HubTab: React.FC<HubTabProps> = ({
                     className="progress-fill"
                     style={{
                       width: `${pct}%`,
-                      background: subj?.colorHex ?? 'var(--primary)',
+                      background: '#ffffff',
                     }}
                   />
                 </div>

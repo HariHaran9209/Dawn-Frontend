@@ -519,12 +519,13 @@ export const App: React.FC = () => {
           )}
         </div>
 
-        <nav className="nav-list">
+        <nav className="nav-list" aria-label="Primary navigation">
           {navItems.map(({ id, label, Icon }) => (
             <button
               key={id}
               type="button"
               className={`nav-btn ${tab === id ? 'active' : ''}`}
+              aria-current={tab === id ? 'page' : undefined}
               onClick={() => setTab(id)}
             >
               <Icon size={18} />
@@ -576,10 +577,10 @@ export const App: React.FC = () => {
               <span
                 className="dot"
                 style={{
-                  background: isOnLeaveToday ? 'var(--amber)' : 'var(--mint)',
+                  background: isOnLeaveToday ? 'rgba(255, 255, 255, 0.45)' : '#ffffff',
                   boxShadow: isOnLeaveToday
-                    ? '0 0 8px rgba(255, 196, 120, 0.7)'
-                    : '0 0 8px rgba(126, 240, 191, 0.7)',
+                    ? 'none'
+                    : '0 0 8px rgba(255, 255, 255, 0.65)',
                 }}
               />
               {isOnLeaveToday ? 'GPS PAUSED' : data.activeLocation}
@@ -1273,12 +1274,13 @@ export const App: React.FC = () => {
       </div>
 
       {/* Mobile Bottom Nav */}
-      <nav className="mobile-nav">
+      <nav className="mobile-nav" aria-label="Primary navigation">
         {navItems.map(({ id, label, Icon }) => (
           <button
             key={id}
             type="button"
             className={`mobile-nav-btn ${tab === id ? 'active' : ''}`}
+            aria-current={tab === id ? 'page' : undefined}
             onClick={() => setTab(id)}
           >
             <Icon size={18} />
