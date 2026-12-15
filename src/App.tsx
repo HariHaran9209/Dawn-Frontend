@@ -1,0 +1,1316 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Calendar,
+  CheckSquare,
+  Clock,
+  LayoutDashboard,
+  RotateCcw,
+  Settings,
+  Sparkles,
+  Users,
+} from 'lucide-react';
+import {
+  computeAttendanceSummary,
+  formatDurationHms,
+  formatIsoDate,
+  isDateOnLeave,
+  resolveClassStatusNow,
+  resolveNextExam,
+  resolveUpcomingRotation,
+} from './domain/dayOrderEngine';
+import {
+  evaluateSmartLocation,
+  getCurrentBrowserPosition,
+  triggerBrowserLocationNotification,
+} from './data/locationService';
+import {
+  fetchLatestWatchGpsFromBackend,
+  loadAppData,
+  resetAppData,
+  saveAppData,
+  syncNotesWithBackend,
+  testBackendConnection,
+} from './data/storage';
+import {
+  CalendarEventCategory,
+  CollegeLeaveCycleRule,
+  ExamGapDay,
+  ExamItem,
+  ExamPauseMode,
+  ExamType,
+  FollowUpAppData,
+  JournalMood,
+  TaskLocation,
+  TaskPriority,
+  TimeCategory,
+  TodoCategory,
+  WIDGET_ACTIVITIES,
+} from './types/planner';
+import { TodayTab } from './components/TodayTab';
+import { TimetableSubTab, TimetableTab } from './components/TimetableTab';
+import { AttendanceSubTab, AttendanceTab } from './components/AttendanceTab';
+import { HubSubTab, HubTab, SyllabusTrackerMode } from './components/HubTab';
+import { ContactsTab } from './components/ClassmatesTab';
+import { CoachModal } from './components/CoachModal';
+import { SettingsModal } from './components/SettingsModal';
+
+type AppTab = 'TODAY' | 'TIMETABLE' | 'ATTENDANCE' | 'HUB' | 'CONTACTS';
+
+export const App: React.FC = () => {
+  const [data, setData] = useState<FollowUpAppData>(() => loadAppData());
+  const [tab, setTab] = useState<AppTab>('TODAY');
+  const [timetableSubTab, setTimetableSubTab] = useState<TimetableSubTab>('TODAY');
+  const [attendanceSubTab, setAttendanceSubTab] = useState<AttendanceSubTab>('TRACKER');
+  const [hubSubTab, setHubSubTab] = useState<HubSubTab>('TODOS');
+  const [nowTick, setNowTick] = useState<Date>(() => new Date());
+  const [toast, setToast] = useState<string | null>(null);
+  const [coachOpen, setCoachOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [coachPrefill, setCoachPrefill] = useState<string | null>(null);
+  const [deletedNoteIds, setDeletedNoteIds] = useState<string[]>([]);
+  const [lastGpsCoords, setLastGpsCoords] = useState<{
+    latitude: number;
+    longitude: number;
+    speed: number | null;
+    source?: string;
+  } | null>(null);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowTick(new Date()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return undefined;
+    const id = window.setTimeout(() => setToast(null), 4500);
+    return () => window.clearTimeout(id);
+  }, [toast]);
+
+  const updateData = (updater: (prev: FollowUpAppData) => FollowUpAppData) => {
+    setData((prev) => {
+      const next = updater(prev);
+      saveAppData(next);
+      return next;
+    });
+  };
+
+  const realTodayIso = formatIsoDate(nowTick);
+  const isOnLeaveToday = useMemo(
+    () => isDateOnLeave(data, realTodayIso),
+    [data, realTodayIso]
+  );
+
+  useEffect(() => {
+    if (!data.gpsAutoTrackingEnabled || isOnLeaveToday || !('geolocation' in navigator)) {
+      return undefined;
+    }
+    const watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        setLastGpsCoords({
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+          speed: pos.coords.speed,
+          source: 'BROWSER',
+        });
+        const evalResult = evaluateSmartLocation({
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+          speedMps: pos.coords.speed,
+          zones: data.zonePoints,
+          nowDate: new Date(),
+          timeWindows: data.locationTimeWindows,
+          isOnLeave: false,
+        });
+        if (evalResult.zone && evalResult.zone !== data.activeLocation) {
+          handleSelectLocation(evalResult.zone);
+        }
+      },
+      () => {
+        // Ignore geolocation errors indoors or without permission
+      },
+      { enableHighAccuracy: true, maximumAge: 15000 }
+    );
+    return () => navigator.geolocation.clearWatch(watchId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    data.gpsAutoTrackingEnabled,
+    data.activeLocation,
+    data.zonePoints,
+    data.locationTimeWindows,
+    isOnLeaveToday,
+  ]);
+
+  const classStatus = useMemo(
+    () => resolveClassStatusNow(data, nowTick, realTodayIso),
+    [data, nowTick, realTodayIso]
+  );
+  const upcomingRotation = useMemo(
+    () => resolveUpcomingRotation(data, realTodayIso, 10, realTodayIso),
+    [data, realTodayIso]
+  );
+  const attendanceSummary = useMemo(
+    () => computeAttendanceSummary(data, realTodayIso),
+    [data, realTodayIso]
+  );
+  const nextExam = useMemo(() => resolveNextExam(data, nowTick), [data, nowTick]);
+
+  const activeTimerElapsedSeconds =
+    data.activeTimer.isRunning && data.activeTimer.startedAtEpochMillis
+      ? data.activeTimer.accumulatedSeconds +
+        Math.max(
+          0,
+          Math.floor((nowTick.getTime() - data.activeTimer.startedAtEpochMillis) / 1000)
+        )
+      : data.activeTimer.accumulatedSeconds;
+
+  const notifyForLocation = async (location: TaskLocation, currentData: FollowUpAppData) => {
+    const exact = currentData.todos.filter(
+      (t) => !t.isCompleted && t.location === location
+    );
+    if (exact.length > 0) {
+      const sent = await triggerBrowserLocationNotification(location, exact);
+      setToast(
+        `${location}: ${exact.length} pending reminder(s)${sent ? ' (browser notification sent)' : ''}.`
+      );
+    } else {
+      setToast(`Location set to ${location}. No pending tasks tagged here.`);
+    }
+  };
+
+  const handleSelectLocation = (location: TaskLocation) => {
+    const nextData: FollowUpAppData = { ...data, activeLocation: location };
+    saveAppData(nextData);
+    setData(nextData);
+    void notifyForLocation(location, nextData);
+  };
+
+  const handleSelectWidgetActivity = (activity: TimeCategory) => {
+    const meta = WIDGET_ACTIVITIES.find((a) => a.value === activity);
+    updateData((d) => ({
+      ...d,
+      currentWidgetActivity: activity,
+    }));
+    setToast(`Activity set to ${meta?.label ?? activity}.`);
+  };
+
+  const handleToggleGps = (enabled: boolean) => {
+    if (enabled && isOnLeaveToday) {
+      setToast('You are on leave today — location tracking stays paused.');
+      return;
+    }
+    if (enabled && !('geolocation' in navigator)) {
+      setToast('Browser geolocation is unavailable in this environment.');
+      return;
+    }
+    updateData((d) => ({ ...d, gpsAutoTrackingEnabled: enabled }));
+    setToast(enabled ? 'GPS zone detection enabled.' : 'GPS zone detection paused.');
+  };
+
+  const handleSaveZoneFromCurrentGps = (location: TaskLocation, radiusMeters: number) => {
+    void (async () => {
+      try {
+        const pos = await getCurrentBrowserPosition();
+        setLastGpsCoords({
+          latitude: pos.latitude,
+          longitude: pos.longitude,
+          speed: pos.speed,
+          source: 'BROWSER',
+        });
+        updateData((d) => ({
+          ...d,
+          zonePoints: d.zonePoints.map((z) =>
+            z.location === location
+              ? {
+                  ...z,
+                  latitude: pos.latitude,
+                  longitude: pos.longitude,
+                  radiusMeters,
+                  isConfigured: true,
+                }
+              : z
+          ),
+          activeLocation: location,
+        }));
+        setToast(
+          `Saved ${location} coordinates (${pos.latitude.toFixed(4)}, ${pos.longitude.toFixed(4)}).`
+        );
+      } catch (err) {
+        setToast(err instanceof Error ? err.message : 'Could not read GPS location.');
+      }
+    })();
+  };
+
+  const handleSaveZoneManual = (
+    location: TaskLocation,
+    latitude: number,
+    longitude: number,
+    radiusMeters: number
+  ) => {
+    updateData((d) => ({
+      ...d,
+      zonePoints: d.zonePoints.map((z) =>
+        z.location === location
+          ? { ...z, latitude, longitude, radiusMeters, isConfigured: true }
+          : z
+      ),
+    }));
+    setToast(`Saved ${location} coordinates manually.`);
+  };
+
+  const handleClearZone = (location: TaskLocation) => {
+    updateData((d) => ({
+      ...d,
+      zonePoints: d.zonePoints.map((z) =>
+        z.location === location ? { ...z, latitude: 0, longitude: 0, isConfigured: false } : z
+      ),
+    }));
+    setToast(`Cleared ${location} coordinates.`);
+  };
+
+  const handleFetchWatchGps = () => {
+    if (isOnLeaveToday) {
+      setToast('On leave today — watch location evaluation is paused.');
+      return;
+    }
+    void (async () => {
+      const res = await fetchLatestWatchGpsFromBackend(data.backendUrl, data.appSecret);
+      if (res.ok && res.reading) {
+        setLastGpsCoords({
+          latitude: res.reading.latitude,
+          longitude: res.reading.longitude,
+          speed: res.reading.speedMps,
+          source: res.reading.source,
+        });
+        const evalResult = evaluateSmartLocation({
+          latitude: res.reading.latitude,
+          longitude: res.reading.longitude,
+          speedMps: res.reading.speedMps,
+          zones: data.zonePoints,
+          nowDate: new Date(),
+          timeWindows: data.locationTimeWindows,
+          isOnLeave: isOnLeaveToday,
+        });
+        if (evalResult.zone) {
+          handleSelectLocation(evalResult.zone);
+          return;
+        }
+      }
+      setToast(res.message);
+    })();
+  };
+
+  const handleSyncNotes = () => {
+    void (async () => {
+      const res = await syncNotesWithBackend(
+        data.backendUrl,
+        data.appSecret,
+        data.sharedNotes,
+        deletedNoteIds
+      );
+      if (res.ok && res.notes) {
+        const now = new Date();
+        const stamp = `Synced at ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        setDeletedNoteIds([]);
+        updateData((d) => ({
+          ...d,
+          sharedNotes: res.notes!.map((n) => ({
+            ...n,
+            syncStatus: 'SYNCED',
+          })),
+          lastSyncedLabel: stamp,
+        }));
+      } else {
+        updateData((d) => ({
+          ...d,
+          lastSyncedLabel: res.message,
+        }));
+      }
+      setToast(res.message);
+    })();
+  };
+
+  const handleTestBackend = () => {
+    void (async () => {
+      const res = await testBackendConnection(data.backendUrl, data.appSecret);
+      setToast(res.message);
+    })();
+  };
+
+  const handleMarkCollegeLeave = (dateIso: string, note: string) => {
+    updateData((d) => ({
+      ...d,
+      attendanceRecords: {
+        ...d.attendanceRecords,
+        [dateIso]: {
+          dateIso,
+          leaveType: 'COLLEGE_LEAVE',
+          note: note.trim() || 'College Leave (Day cycle rotated)',
+          periodStatuses: {},
+        },
+      },
+    }));
+    setToast(`Marked College Leave on ${dateIso} — Day-Order cycle rotated & GPS paused.`);
+  };
+
+  const handleMarkUnannouncedLeave = (dateIso: string, note: string) => {
+    if (dateIso > realTodayIso) {
+      setToast('Personal leaves apply to today or past dates. Use Upcoming Leave for future.');
+      return;
+    }
+    updateData((d) => ({
+      ...d,
+      attendanceRecords: {
+        ...d.attendanceRecords,
+        [dateIso]: {
+          dateIso,
+          leaveType: 'UNANNOUNCED_LEAVE',
+          note: note.trim() || 'Personal Leave',
+          periodStatuses: {},
+        },
+      },
+    }));
+    setToast(`Logged Personal Leave on ${dateIso} — GPS paused.`);
+  };
+
+  const handleMarkUpcomingLeave = (dateIso: string, note: string) => {
+    if (dateIso <= realTodayIso) {
+      setToast('Upcoming leaves must be scheduled for a future date.');
+      return;
+    }
+    updateData((d) => ({
+      ...d,
+      attendanceRecords: {
+        ...d.attendanceRecords,
+        [dateIso]: {
+          dateIso,
+          leaveType: 'UPCOMING_LEAVE',
+          note: note.trim() || 'Planned Leave (In Prior)',
+          periodStatuses: {},
+        },
+      },
+    }));
+    setToast(`Planned Upcoming Leave on ${dateIso}.`);
+  };
+
+  const handleMarkAllPresent = (dateIso: string) => {
+    updateData((d) => {
+      const next = { ...d.attendanceRecords };
+      delete next[dateIso];
+      return { ...d, attendanceRecords: next };
+    });
+    setToast(`Cleared leave status on ${dateIso}.`);
+  };
+
+  const handleToggleExamPausedDay = (dateIso: string, paused: boolean, reason: string) => {
+    updateData((d) => {
+      const existing = d.attendanceRecords[dateIso] ?? { dateIso, periodStatuses: {} };
+      return {
+        ...d,
+        attendanceRecords: {
+          ...d.attendanceRecords,
+          [dateIso]: {
+            ...existing,
+            isExamPausedDay: paused,
+            examNote: paused ? reason : '',
+          },
+        },
+      };
+    });
+    setToast(paused ? `Paused Day-Order cycle on ${dateIso}.` : `Resumed regular cycle on ${dateIso}.`);
+  };
+
+  const buildCoachSummary = () => {
+    return [
+      `- Today: ${classStatus.statusHeadline} (${classStatus.statusSubtext})`,
+      `- Attendance (Manual): ${attendanceSummary.overallPercent.toFixed(1)}%`,
+      `- Next Exam: ${nextExam ? `${nextExam.exam.examType} ${nextExam.subject?.shortName ?? nextExam.exam.customSubjectName ?? ''} in ${formatDurationHms(nextExam.remainingSeconds)}` : 'None'}`,
+      `- Pending To-Dos: ${data.todos.filter((t) => !t.isCompleted).length} (Active zone: ${data.activeLocation})`,
+    ].join('\n');
+  };
+
+  const navItems: { id: AppTab; label: string; Icon: React.ComponentType<{ size?: number }> }[] = [
+    { id: 'TODAY', label: 'Today', Icon: LayoutDashboard },
+    { id: 'TIMETABLE', label: 'Timetable', Icon: Clock },
+    { id: 'ATTENDANCE', label: 'Calendar', Icon: Calendar },
+    { id: 'HUB', label: 'Hub', Icon: CheckSquare },
+    { id: 'CONTACTS', label: 'Contact', Icon: Users },
+  ];
+
+  const dayBadgeText =
+    classStatus.todaySchedule.status === 'ACTIVE'
+      ? `Day ${classStatus.todaySchedule.dayOrder}`
+      : classStatus.todaySchedule.status === 'EXAM_PAUSED'
+        ? classStatus.todaySchedule.gapDayInfo?.mode === 'COACHING_CLASS'
+          ? 'Coaching'
+          : 'Exam'
+        : classStatus.todaySchedule.status === 'COLLEGE_LEAVE'
+          ? 'Leave'
+          : 'Off';
+
+  const activeWidgetMeta =
+    WIDGET_ACTIVITIES.find((a) => a.value === data.currentWidgetActivity) ?? WIDGET_ACTIVITIES[1];
+
+  return (
+    <div className="app-shell">
+      {/* Desktop Sidebar + Docked Widget */}
+      <aside className="sidebar">
+        <div className="brand-row">
+          <h1 className="brand-title">Dawn</h1>
+          <span className="pill pill-primary">{dayBadgeText}</span>
+        </div>
+
+        {/* Docked Widget */}
+        <div
+          className="dock-widget"
+          onClick={() => {
+            setTab('TIMETABLE');
+            setTimetableSubTab('TODAY');
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span className="pill pill-primary">{dayBadgeText.toUpperCase()}</span>
+            <span style={{ fontSize: '0.7rem', color: 'var(--primary)' }}>Timetable →</span>
+          </div>
+          {classStatus.currentClass ? (
+            <>
+              <div style={{ fontWeight: 700, fontSize: '0.95rem' }}>
+                {classStatus.currentClass.subject.shortName}
+              </div>
+              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                {classStatus.currentClass.period.startTime}–
+                {classStatus.currentClass.period.endTime}
+              </div>
+              <div style={{ fontWeight: 800, color: 'var(--mint)', fontSize: '1.05rem' }}>
+                {formatDurationHms(classStatus.remainingSecondsInCurrent)} left
+              </div>
+            </>
+          ) : (
+            <>
+              <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>
+                {activeWidgetMeta.emoji} {activeWidgetMeta.label}
+              </div>
+              <div className="chip-row" onClick={(e) => e.stopPropagation()}>
+                {WIDGET_ACTIVITIES.slice(0, 3).map((act) => (
+                  <button
+                    key={act.value}
+                    type="button"
+                    className={`chip ${data.currentWidgetActivity === act.value ? 'active' : ''}`}
+                    style={{ padding: '4px 8px', fontSize: '0.72rem' }}
+                    onClick={() => handleSelectWidgetActivity(act.value)}
+                  >
+                    {act.emoji} {act.label}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+          {classStatus.nextClass && (
+            <div
+              style={{
+                fontSize: '0.76rem',
+                color: 'var(--text-muted)',
+                borderTop: '1px solid var(--outline)',
+                paddingTop: 6,
+              }}
+            >
+              Next: <strong style={{ color: 'var(--text)' }}>{classStatus.nextClass.subject.shortName}</strong> @{' '}
+              {classStatus.nextClass.period.startTime}
+            </div>
+          )}
+        </div>
+
+        <nav className="nav-list">
+          {navItems.map(({ id, label, Icon }) => (
+            <button
+              key={id}
+              type="button"
+              className={`nav-btn ${tab === id ? 'active' : ''}`}
+              onClick={() => setTab(id)}
+            >
+              <Icon size={18} />
+              <span>{label}</span>
+            </button>
+          ))}
+        </nav>
+
+        <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => setSettingsOpen(true)}
+          >
+            <Settings size={16} /> Settings
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => {
+              setCoachPrefill(null);
+              setCoachOpen(true);
+            }}
+          >
+            <Sparkles size={16} /> AI Discipline Coach
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              setData(resetAppData());
+              setToast('Reset all modules to clean defaults.');
+            }}
+          >
+            <RotateCcw size={15} /> Reset Data
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content Area */}
+      <div className="main-area">
+        <header className="topbar">
+          <div className="topbar-left">
+            <strong style={{ fontSize: '1.05rem' }}>
+              {navItems.find((n) => n.id === tab)?.label}
+            </strong>
+            <span className="pill pill-primary">{dayBadgeText}</span>
+            <span className="pill pill-mint">
+              {isOnLeaveToday ? 'GPS PAUSED (LEAVE)' : data.activeLocation}
+            </span>
+            {data.config.examPauseMode !== 'NONE' && (
+              <span className="pill pill-purple">{data.config.examPauseMode} Window</span>
+            )}
+          </div>
+          <div className="topbar-right">
+            <button
+              type="button"
+              className="btn"
+              onClick={() => setSettingsOpen(true)}
+              title="Settings"
+            >
+              <Settings size={15} /> Settings
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                setCoachPrefill(null);
+                setCoachOpen(true);
+              }}
+            >
+              <Sparkles size={15} /> Coach
+            </button>
+          </div>
+        </header>
+
+        <main className="content-wrap">
+          {tab === 'TODAY' && (
+            <TodayTab
+              data={data}
+              effectiveNow={nowTick}
+              classStatus={classStatus}
+              upcomingRotation={upcomingRotation}
+              attendanceSummary={attendanceSummary}
+              nextExam={nextExam}
+              isOnLeaveToday={isOnLeaveToday}
+              onOpenTodayTimetable={() => {
+                setTab('TIMETABLE');
+                setTimetableSubTab('TODAY');
+              }}
+              onSelectWidgetActivity={handleSelectWidgetActivity}
+              onSelectLocation={handleSelectLocation}
+              onToggleGps={handleToggleGps}
+              onSendLocationReminder={() => void notifyForLocation(data.activeLocation, data)}
+              onGoGpsSetup={() => {
+                setTab('HUB');
+                setHubSubTab('TODOS');
+              }}
+              onToggleTodo={(id) =>
+                updateData((d) => ({
+                  ...d,
+                  todos: d.todos.map((t) =>
+                    t.id === id ? { ...t, isCompleted: !t.isCompleted } : t
+                  ),
+                }))
+              }
+              onSetExamPauseMode={(mode: ExamPauseMode) => {
+                updateData((d) => ({
+                  ...d,
+                  config: {
+                    ...d.config,
+                    examPauseMode: mode,
+                    examStartDateIso:
+                      mode === 'NONE' ? '' : d.config.examStartDateIso || realTodayIso,
+                  },
+                }));
+                setToast(
+                  mode === 'NONE'
+                    ? 'Day-Order cycle resumed.'
+                    : `${mode} window active — Day-Order pauses from start date.`
+                );
+              }}
+              onMarkTodayPresent={() => handleMarkAllPresent(realTodayIso)}
+              onMarkTodayCollegeLeave={() =>
+                handleMarkCollegeLeave(realTodayIso, 'College Leave')
+              }
+              onMarkTodayUnannouncedLeave={() =>
+                handleMarkUnannouncedLeave(realTodayIso, 'Personal Leave')
+              }
+              onGoAttendance={() => {
+                setTab('ATTENDANCE');
+                setAttendanceSubTab('TRACKER');
+              }}
+              onGoCalendar={() => {
+                setTab('ATTENDANCE');
+                setAttendanceSubTab('CALENDAR');
+              }}
+              onGoExams={() => {
+                setTab('TIMETABLE');
+                setTimetableSubTab('EXAMS');
+              }}
+              onGoSyllabus={() => {
+                setTab('HUB');
+                setHubSubTab('SYLLABUS');
+              }}
+              onGoTimeLog={() => {
+                setTab('HUB');
+                setHubSubTab('TIME');
+              }}
+              onOpenCoachWithSummary={() => {
+                setCoachPrefill(
+                  `Hold me accountable based on my current status:\n${buildCoachSummary()}\nGive me 3 direct action items for today.`
+                );
+                setCoachOpen(true);
+              }}
+            />
+          )}
+
+          {tab === 'TIMETABLE' && (
+            <TimetableTab
+              data={data}
+              subTab={timetableSubTab}
+              onSelectSubTab={setTimetableSubTab}
+              classStatus={classStatus}
+              effectiveNow={nowTick}
+              nextExam={nextExam}
+              onAddRoutine={(title, startTime, endTime, category, locationHint) => {
+                updateData((d) => ({
+                  ...d,
+                  routineBlocks: [
+                    ...d.routineBlocks,
+                    {
+                      id: `rt_${Date.now()}`,
+                      title: title.trim(),
+                      startTime,
+                      endTime,
+                      category,
+                      locationHint: locationHint.trim(),
+                    },
+                  ],
+                }));
+                setToast('Added personal routine block.');
+              }}
+              onAddPeriod={(dayOrder, subjectId, startTime, endTime) => {
+                updateData((d) => {
+                  const nextNum =
+                    Math.max(
+                      0,
+                      ...d.periods
+                        .filter((p) => p.dayOrder === dayOrder)
+                        .map((p) => p.periodNumber)
+                    ) + 1;
+                  return {
+                    ...d,
+                    periods: [
+                      ...d.periods,
+                      {
+                        id: `p_${Date.now()}`,
+                        dayOrder,
+                        periodNumber: nextNum,
+                        subjectId,
+                        startTime,
+                        endTime,
+                        room: '',
+                      },
+                    ],
+                  };
+                });
+                setToast(`Added class period to Day ${dayOrder}.`);
+              }}
+              onDeletePeriod={(periodId) =>
+                updateData((d) => ({
+                  ...d,
+                  periods: d.periods.filter((p) => p.id !== periodId),
+                }))
+              }
+              onSetCycleLength={(cycleLength) =>
+                updateData((d) => ({ ...d, config: { ...d.config, cycleLength } }))
+              }
+              onSetIncludeSaturday={(includeSaturday) =>
+                updateData((d) => ({ ...d, config: { ...d.config, includeSaturday } }))
+              }
+              onSetCollegeLeaveRule={(collegeLeaveRule: CollegeLeaveCycleRule) =>
+                updateData((d) => ({ ...d, config: { ...d.config, collegeLeaveRule } }))
+              }
+              onUpdateExamWindow={(mode, startDateIso, endDateIso) => {
+                updateData((d) => ({
+                  ...d,
+                  config: {
+                    ...d.config,
+                    examPauseMode: mode,
+                    examStartDateIso: startDateIso,
+                    examEndDateIso: endDateIso,
+                  },
+                }));
+              }}
+              onAddExam={(
+                subjectId,
+                customSubjectName,
+                title,
+                examType: ExamType,
+                dateIso,
+                startTime,
+                endTime,
+                pausesDayCycle
+              ) => {
+                updateData((d) => ({
+                  ...d,
+                  exams: [
+                    ...d.exams,
+                    {
+                      id: `ex_${Date.now()}`,
+                      subjectId,
+                      customSubjectName: customSubjectName.trim(),
+                      title: title.trim(),
+                      examType,
+                      dateIso,
+                      startTime,
+                      endTime,
+                      hall: '',
+                      seat: '',
+                      pausesDayCycle,
+                    },
+                  ],
+                }));
+                setToast('Exam added to timetable.');
+              }}
+              onBulkAddExams={(items: Omit<ExamItem, 'id'>[], gapDays: ExamGapDay[]) => {
+                const stamp = Date.now();
+                updateData((d) => {
+                  const nextGaps = { ...d.examGapSchedules };
+                  gapDays.forEach((g) => {
+                    nextGaps[g.dateIso] = g;
+                  });
+                  return {
+                    ...d,
+                    exams: [
+                      ...d.exams,
+                      ...items.map((item, idx) => ({
+                        ...item,
+                        id: `ex_${stamp}_${idx}`,
+                      })),
+                    ],
+                    examGapSchedules: nextGaps,
+                  };
+                });
+                setToast(
+                  gapDays.length > 0
+                    ? `Assigned ${items.length} exam(s) & ${gapDays.length} gap day rule(s).`
+                    : `Assigned ${items.length} exam(s) to Exam Timetable.`
+                );
+              }}
+              onDeleteExam={(id) =>
+                updateData((d) => ({ ...d, exams: d.exams.filter((e) => e.id !== id) }))
+              }
+              onNotify={(msg) => setToast(msg)}
+            />
+          )}
+
+          {tab === 'ATTENDANCE' && (
+            <AttendanceTab
+              data={data}
+              subTab={attendanceSubTab}
+              onSelectSubTab={setAttendanceSubTab}
+              summary={attendanceSummary}
+              onMarkCollegeLeave={handleMarkCollegeLeave}
+              onMarkUnannouncedLeave={handleMarkUnannouncedLeave}
+              onMarkUpcomingLeave={handleMarkUpcomingLeave}
+              onMarkAllPresent={handleMarkAllPresent}
+              onToggleExamPausedDay={handleToggleExamPausedDay}
+              onSaveCalendarNote={(
+                existingId,
+                dateIso,
+                title,
+                details,
+                time,
+                category: CalendarEventCategory,
+                hasReminder
+              ) => {
+                updateData((d) => ({
+                  ...d,
+                  calendarNotes: existingId
+                    ? d.calendarNotes.map((n) =>
+                        n.id === existingId
+                          ? {
+                              ...n,
+                              dateIso,
+                              title: title.trim(),
+                              details: details.trim(),
+                              time: time.trim(),
+                              category,
+                              hasReminder,
+                            }
+                          : n
+                      )
+                    : [
+                        ...d.calendarNotes,
+                        {
+                          id: `cn_${Date.now()}`,
+                          dateIso,
+                          title: title.trim(),
+                          details: details.trim(),
+                          time: time.trim(),
+                          category,
+                          hasReminder,
+                        },
+                      ],
+                }));
+                setToast(`Saved calendar note on ${dateIso}.`);
+              }}
+              onDeleteCalendarNote={(id) => {
+                updateData((d) => ({
+                  ...d,
+                  calendarNotes: d.calendarNotes.filter((n) => n.id !== id),
+                }));
+                setToast('Deleted calendar note.');
+              }}
+            />
+          )}
+
+          {tab === 'HUB' && (
+            <HubTab
+              data={data}
+              subTab={hubSubTab}
+              onSelectSubTab={setHubSubTab}
+              activeTimerElapsedSeconds={activeTimerElapsedSeconds}
+              lastGpsCoords={lastGpsCoords}
+              isOnLeaveToday={isOnLeaveToday}
+              onAddTodo={(
+                title,
+                details,
+                location,
+                category: TodoCategory,
+                priority: TaskPriority,
+                subjectId
+              ) => {
+                const nextData: FollowUpAppData = {
+                  ...data,
+                  todos: [
+                    {
+                      id: `td_${Date.now()}`,
+                      title: title.trim(),
+                      details: details.trim(),
+                      location,
+                      category,
+                      priority,
+                      subjectId,
+                      isCompleted: false,
+                      createdAtMillis: Date.now(),
+                    },
+                    ...data.todos,
+                  ],
+                };
+                saveAppData(nextData);
+                setData(nextData);
+                setToast(`Added ${category.toLowerCase()} task tagged for ${location}.`);
+              }}
+              onToggleTodo={(id) =>
+                updateData((d) => ({
+                  ...d,
+                  todos: d.todos.map((t) =>
+                    t.id === id ? { ...t, isCompleted: !t.isCompleted } : t
+                  ),
+                }))
+              }
+              onDeleteTodo={(id) =>
+                updateData((d) => ({ ...d, todos: d.todos.filter((t) => t.id !== id) }))
+              }
+              onSelectLocation={handleSelectLocation}
+              onToggleGps={handleToggleGps}
+              onSendLocationReminder={() => void notifyForLocation(data.activeLocation, data)}
+              onSaveZoneFromCurrentGps={handleSaveZoneFromCurrentGps}
+              onSaveZoneManual={handleSaveZoneManual}
+              onClearZone={handleClearZone}
+              onFetchWatchGps={handleFetchWatchGps}
+              onSelectTimerCategory={(cat: TimeCategory) =>
+                updateData((d) => ({
+                  ...d,
+                  activeTimer: {
+                    ...d.activeTimer,
+                    category: cat,
+                    label: `${cat} Session`,
+                  },
+                }))
+              }
+              onToggleTimerRunning={() =>
+                updateData((d) => {
+                  const t = d.activeTimer;
+                  if (t.isRunning && t.startedAtEpochMillis) {
+                    const elapsed =
+                      t.accumulatedSeconds +
+                      Math.max(0, Math.floor((Date.now() - t.startedAtEpochMillis) / 1000));
+                    return {
+                      ...d,
+                      activeTimer: {
+                        ...t,
+                        isRunning: false,
+                        accumulatedSeconds: elapsed,
+                        startedAtEpochMillis: null,
+                      },
+                    };
+                  }
+                  return {
+                    ...d,
+                    activeTimer: {
+                      ...t,
+                      isRunning: true,
+                      startedAtEpochMillis: Date.now(),
+                    },
+                  };
+                })
+              }
+              onResetTimer={() =>
+                updateData((d) => ({
+                  ...d,
+                  activeTimer: {
+                    ...d.activeTimer,
+                    isRunning: false,
+                    accumulatedSeconds: 0,
+                    startedAtEpochMillis: null,
+                  },
+                }))
+              }
+              onSaveTimerSession={() => {
+                const mins = Math.max(1, Math.round(activeTimerElapsedSeconds / 60));
+                const now = new Date();
+                const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+                updateData((d) => ({
+                  ...d,
+                  timeLogs: [
+                    {
+                      id: `tl_${Date.now()}`,
+                      category: d.activeTimer.category,
+                      label: d.activeTimer.label,
+                      dateIso: realTodayIso,
+                      durationMinutes: mins,
+                      startTime: hhmm,
+                    },
+                    ...d.timeLogs,
+                  ],
+                  activeTimer: {
+                    ...d.activeTimer,
+                    isRunning: false,
+                    accumulatedSeconds: 0,
+                    startedAtEpochMillis: null,
+                  },
+                }));
+                setToast(`Logged ${mins}m under ${data.activeTimer.category}.`);
+              }}
+              onAddManualTimeLog={(category, label, durationMinutes) => {
+                const now = new Date();
+                updateData((d) => ({
+                  ...d,
+                  timeLogs: [
+                    {
+                      id: `tl_${Date.now()}`,
+                      category,
+                      label: label.trim() || category,
+                      dateIso: realTodayIso,
+                      durationMinutes,
+                      startTime: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
+                    },
+                    ...d.timeLogs,
+                  ],
+                }));
+                setToast(`Added ${durationMinutes}m log.`);
+              }}
+              onToggleSyllabusTopic={(
+                subjectId,
+                unitId,
+                topicId,
+                mode: SyllabusTrackerMode
+              ) =>
+                updateData((d) => ({
+                  ...d,
+                  syllabi: d.syllabi.map((s) =>
+                    s.subjectId !== subjectId
+                      ? s
+                      : {
+                          ...s,
+                          units: s.units.map((u) =>
+                            u.id !== unitId
+                              ? u
+                              : {
+                                  ...u,
+                                  topics: u.topics.map((t) => {
+                                    if (t.id !== topicId) return t;
+                                    return mode === 'COLLEGE'
+                                      ? { ...t, isCollegeCompleted: !t.isCollegeCompleted }
+                                      : {
+                                          ...t,
+                                          isPersonalCompleted: !t.isPersonalCompleted,
+                                          isCompleted: !t.isPersonalCompleted,
+                                        };
+                                  }),
+                                }
+                          ),
+                        }
+                  ),
+                }))
+              }
+              onAddSyllabusTopic={(subjectId, unitId, title, examTag, estimatedMinutes) => {
+                updateData((d) => ({
+                  ...d,
+                  syllabi: d.syllabi.map((s) =>
+                    s.subjectId !== subjectId
+                      ? s
+                      : {
+                          ...s,
+                          units: s.units.map((u) =>
+                            u.id !== unitId
+                              ? u
+                              : {
+                                  ...u,
+                                  topics: [
+                                    ...u.topics,
+                                    {
+                                      id: `tp_${Date.now()}`,
+                                      title: title.trim(),
+                                      isCompleted: false,
+                                      isCollegeCompleted: false,
+                                      isPersonalCompleted: false,
+                                      examTag: examTag.trim(),
+                                      estimatedMinutes,
+                                    },
+                                  ],
+                                }
+                          ),
+                        }
+                  ),
+                }));
+                setToast('Added syllabus concept.');
+              }}
+              onSaveSharedNote={(existingId, title, content, subjectTag, isPinned) => {
+                const now = new Date();
+                const stamp = `Web • ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+                updateData((d) => ({
+                  ...d,
+                  sharedNotes: existingId
+                    ? d.sharedNotes.map((n) =>
+                        n.id === existingId
+                          ? {
+                              ...n,
+                              title: title.trim() || 'Untitled Note',
+                              content: content.trim(),
+                              subjectTag: subjectTag.trim() || 'General',
+                              isPinned,
+                              sourceDevice: 'LAPTOP',
+                              syncStatus: 'PENDING_UPLOAD',
+                              updatedAtLabel: stamp,
+                              updatedAtEpochMillis: Date.now(),
+                            }
+                          : n
+                      )
+                    : [
+                        {
+                          id: `note_${Date.now()}`,
+                          title: title.trim() || 'Untitled Note',
+                          content: content.trim(),
+                          subjectTag: subjectTag.trim() || 'General',
+                          sourceDevice: 'LAPTOP',
+                          syncStatus: 'PENDING_UPLOAD',
+                          isPinned,
+                          updatedAtLabel: stamp,
+                          updatedAtEpochMillis: Date.now(),
+                        },
+                        ...d.sharedNotes,
+                      ],
+                }));
+                setToast('Shared note saved locally (Pending Sync).');
+              }}
+              onTogglePinNote={(id) =>
+                updateData((d) => ({
+                  ...d,
+                  sharedNotes: d.sharedNotes.map((n) =>
+                    n.id === id
+                      ? {
+                          ...n,
+                          isPinned: !n.isPinned,
+                          syncStatus: 'PENDING_UPLOAD',
+                          updatedAtEpochMillis: Date.now(),
+                        }
+                      : n
+                  ),
+                }))
+              }
+              onDeleteSharedNote={(id) => {
+                setDeletedNoteIds((prev) => [...prev, id]);
+                updateData((d) => ({
+                  ...d,
+                  sharedNotes: d.sharedNotes.filter((n) => n.id !== id),
+                }));
+              }}
+              onUpdateBackendConfig={(backendUrl, appSecret) =>
+                updateData((d) => ({ ...d, backendUrl, appSecret }))
+              }
+              onTestBackendConnection={handleTestBackend}
+              onSyncNotesWithBackend={handleSyncNotes}
+              onCopySuccess={(msg) => setToast(msg)}
+              onSaveJournalEntry={(
+                existingId,
+                dateIso,
+                title,
+                mood: JournalMood,
+                highlights,
+                gratitude,
+                tomorrowFocus,
+                body
+              ) => {
+                updateData((d) => ({
+                  ...d,
+                  journalEntries: (existingId
+                    ? d.journalEntries.map((e) =>
+                        e.id === existingId
+                          ? {
+                              ...e,
+                              dateIso,
+                              title: title.trim() || 'Daily Reflection',
+                              mood,
+                              highlights: highlights.trim(),
+                              gratitude: gratitude.trim(),
+                              tomorrowFocus: tomorrowFocus.trim(),
+                              body: body.trim(),
+                            }
+                          : e
+                      )
+                    : [
+                        {
+                          id: `jr_${Date.now()}`,
+                          dateIso,
+                          title: title.trim() || 'Daily Reflection',
+                          mood,
+                          highlights: highlights.trim(),
+                          gratitude: gratitude.trim(),
+                          tomorrowFocus: tomorrowFocus.trim(),
+                          body: body.trim(),
+                        },
+                        ...d.journalEntries,
+                      ]
+                  ).sort((a, b) => b.dateIso.localeCompare(a.dateIso)),
+                }));
+                setToast('Journal entry saved.');
+              }}
+              onDeleteJournalEntry={(id) =>
+                updateData((d) => ({
+                  ...d,
+                  journalEntries: d.journalEntries.filter((e) => e.id !== id),
+                }))
+              }
+            />
+          )}
+
+          {tab === 'CONTACTS' && (
+            <ContactsTab
+              data={data}
+              onAddContact={(
+                name,
+                rollNumber,
+                section,
+                roleTag,
+                phone,
+                email,
+                commuteOrHostel,
+                strengths,
+                notes
+              ) => {
+                updateData((d) => ({
+                  ...d,
+                  contacts: [
+                    {
+                      id: `c_${Date.now()}`,
+                      name: name.trim(),
+                      rollNumber: rollNumber.trim(),
+                      section: section.trim(),
+                      roleTag: roleTag.trim() || 'Contact',
+                      phone: phone.trim(),
+                      email: email.trim(),
+                      commuteOrHostel: commuteOrHostel.trim(),
+                      strengths: strengths.trim(),
+                      notes: notes.trim(),
+                    },
+                    ...d.contacts,
+                  ],
+                }));
+                setToast(`Added ${name.trim()} to Contact.`);
+              }}
+              onDeleteContact={(id) =>
+                updateData((d) => ({
+                  ...d,
+                  contacts: d.contacts.filter((c) => c.id !== id),
+                }))
+              }
+              onCopySuccess={(msg) => setToast(msg)}
+            />
+          )}
+        </main>
+      </div>
+
+      {/* Mobile Bottom Nav */}
+      <nav className="mobile-nav">
+        {navItems.map(({ id, label, Icon }) => (
+          <button
+            key={id}
+            type="button"
+            className={`mobile-nav-btn ${tab === id ? 'active' : ''}`}
+            onClick={() => setTab(id)}
+          >
+            <Icon size={18} />
+            <span>{label}</span>
+          </button>
+        ))}
+      </nav>
+
+      <SettingsModal
+        isOpen={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        data={data}
+        onUpdateData={updateData}
+        onTestBackend={handleTestBackend}
+        onSyncNotes={handleSyncNotes}
+        onNotify={(msg) => setToast(msg)}
+      />
+
+      <CoachModal
+        isOpen={coachOpen}
+        onClose={() => setCoachOpen(false)}
+        backendUrl={data.backendUrl}
+        appSecret={data.appSecret}
+        contextSummary={buildCoachSummary()}
+        prefillPrompt={coachPrefill}
+        onConsumePrefill={() => setCoachPrefill(null)}
+      />
+
+      {toast && (
+        <div className="toast-banner">
+          <span>{toast}</span>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            style={{ padding: '2px 6px' }}
+            onClick={() => setToast(null)}
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+    </div>
+  );
+};

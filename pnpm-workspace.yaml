@@ -1,0 +1,6 @@
+nodeLinker: hoisted
+symlink: false
+packageImportMethod: copy
+preferSymlinkedExecutables: false
+allowBuilds:
+  esbuild: true

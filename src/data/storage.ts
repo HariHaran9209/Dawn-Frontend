@@ -1,0 +1,401 @@
+import {
+  ExamType,
+  FollowUpAppData,
+  SharedNote,
+  SubjectInfo,
+  SubjectSyllabus,
+} from '../types/planner';
+import {
+  createPaavaiPeriods,
+  createPaavaiRoutineBlocks,
+  createPaavaiSubjects,
+  createPaavaiSyllabi,
+  createSeedData,
+} from '../domain/seedData';
+import { ParsedExamDraft } from '../domain/examTimetableParser';
+import { DEFAULT_LOCATION_TIME_WINDOWS } from './locationService';
+
+const STORAGE_KEY = 'dawn_web_state_v2';
+const LEGACY_STORAGE_KEY = 'followup_web_state_v2';
+
+export function resolveBackendBaseUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim().replace(/\/+$/, '');
+  if (!trimmed) {
+    if (typeof window !== 'undefined' && window.location?.origin) {
+      const host = window.location.hostname;
+      if (host === 'localhost' || host === '127.0.0.1' || /^\d+\.\d+\.\d+\.\d+$/.test(host)) {
+        return `http://${host}:3000`;
+      }
+      return window.location.origin;
+    }
+    return 'http://localhost:3000';
+  }
+  return trimmed.replace(/\/notes(\/sync)?$/i, '');
+}
+
+function normalizeSyllabi(rawSyllabi: SubjectSyllabus[] | undefined, fallback: SubjectSyllabus[]): SubjectSyllabus[] {
+  if (!rawSyllabi || rawSyllabi.length === 0) return fallback;
+  return rawSyllabi.map((course) => ({
+    ...course,
+    units: (course.units ?? []).map((u) => ({
+      ...u,
+      topics: (u.topics ?? []).map((t) => ({
+        ...t,
+        isCollegeCompleted:
+          typeof t.isCollegeCompleted === 'boolean' ? t.isCollegeCompleted : Boolean(t.isCompleted),
+        isPersonalCompleted:
+          typeof t.isPersonalCompleted === 'boolean' ? t.isPersonalCompleted : false,
+      })),
+    })),
+  }));
+}
+
+function migrateLoadedState(parsed: Partial<FollowUpAppData> & { classmates?: unknown[] }, seed: FollowUpAppData): FollowUpAppData {
+  const baseSubjects = parsed.subjects ?? createPaavaiSubjects();
+  const basePeriods = parsed.periods ?? createPaavaiPeriods(baseSubjects);
+  const baseRoutine = parsed.routineBlocks ?? createPaavaiRoutineBlocks();
+  const baseSyllabi = normalizeSyllabi(parsed.syllabi, createPaavaiSyllabi(baseSubjects));
+
+  const zonePoints = (parsed.zonePoints ?? seed.zonePoints).map((z) => ({
+    ...z,
+    isConfigured: typeof z.isConfigured === 'boolean' ? z.isConfigured : false,
+  }));
+
+  const todos = (parsed.todos ?? seed.todos).map((t) => ({
+    ...t,
+    category: t.category ?? 'ACADEMIC',
+  }));
+
+  const contacts = Array.isArray(parsed.contacts)
+    ? parsed.contacts
+    : Array.isArray(parsed.classmates)
+      ? (parsed.classmates as FollowUpAppData['contacts'])
+      : seed.contacts;
+
+  return {
+    ...seed,
+    ...parsed,
+    config: {
+      ...seed.config,
+      ...(parsed.config ?? {}),
+      includeSaturday: parsed.config?.includeSaturday ?? true,
+      manualAttendancePercent: parsed.config?.manualAttendancePercent ?? 100,
+      examStartDateIso: parsed.config?.examStartDateIso ?? '',
+      examEndDateIso: parsed.config?.examEndDateIso ?? '',
+    },
+    subjects: baseSubjects,
+    periods: basePeriods,
+    routineBlocks: baseRoutine,
+    syllabi: baseSyllabi,
+    exams: parsed.exams ?? seed.exams,
+    examGapSchedules: parsed.examGapSchedules ?? {},
+    calendarNotes: parsed.calendarNotes ?? seed.calendarNotes,
+    todos,
+    contacts,
+    zonePoints,
+    locationTimeWindows: {
+      ...DEFAULT_LOCATION_TIME_WINDOWS,
+      ...(parsed.locationTimeWindows ?? {}),
+    },
+    currentWidgetActivity: parsed.currentWidgetActivity ?? seed.currentWidgetActivity,
+    backendUrl: parsed.backendUrl ?? seed.backendUrl,
+    activeTimer: { ...seed.activeTimer, ...(parsed.activeTimer ?? {}) },
+  };
+}
+
+export function loadAppData(): FollowUpAppData {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (!raw) {
+      const seed = createSeedData();
+      saveAppData(seed);
+      return seed;
+    }
+    const parsed = JSON.parse(raw) as Partial<FollowUpAppData>;
+    const seed = createSeedData();
+    const migrated = migrateLoadedState(parsed, seed);
+    saveAppData(migrated);
+    return migrated;
+  } catch {
+    const seed = createSeedData();
+    saveAppData(seed);
+    return seed;
+  }
+}
+
+export function saveAppData(data: FollowUpAppData): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  } catch {
+    // Ignore storage quota errors gracefully
+  }
+}
+
+export function resetAppData(): FollowUpAppData {
+  const seed = createSeedData();
+  saveAppData(seed);
+  return seed;
+}
+
+export async function testBackendConnection(
+  backendUrl: string,
+  appSecret: string
+): Promise<{ ok: boolean; message: string }> {
+  const base = resolveBackendBaseUrl(backendUrl);
+  try {
+    const healthRes = await fetch(`${base}/health`);
+    if (!healthRes.ok) {
+      return { ok: false, message: `Health check failed with HTTP ${healthRes.status} at ${base}` };
+    }
+    const storageHeader =
+      healthRes.headers.get('x-dawn-storage') ?? healthRes.headers.get('x-followup-storage');
+
+    const headers: Record<string, string> = {};
+    if (appSecret.trim()) headers['x-app-secret'] = appSecret.trim();
+
+    const authRes = await fetch(`${base}/notes`, { headers });
+    if (authRes.status === 401) {
+      return {
+        ok: false,
+        message: `Server reachable at ${base}, but x-app-secret was rejected (401). Check APP_SECRET.`,
+      };
+    }
+    if (!authRes.ok) {
+      return { ok: false, message: `Notes check failed with HTTP ${authRes.status}` };
+    }
+    return {
+      ok: true,
+      message: `Connected to cloud backend ${base} (${storageHeader ?? 'ready'})!`,
+    };
+  } catch {
+    return {
+      ok: false,
+      message: `Cannot reach ${base}. Verify your Render/cloud URL and internet connection.`,
+    };
+  }
+}
+
+export async function syncNotesWithBackend(
+  backendUrl: string,
+  appSecret: string,
+  localNotes: SharedNote[],
+  deletedIds: string[] = []
+): Promise<{ ok: boolean; notes?: SharedNote[]; message: string }> {
+  const base = resolveBackendBaseUrl(backendUrl);
+
+  try {
+    const headers: Record<string, string> = {
+      'content-type': 'application/json',
+    };
+    if (appSecret.trim()) {
+      headers['x-app-secret'] = appSecret.trim();
+    }
+
+    const res = await fetch(`${base}/notes/sync`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ notes: localNotes, deletedIds }),
+    });
+
+    if (res.status === 401) {
+      return {
+        ok: false,
+        message: 'Sync failed (401 Unauthorized) — check App Secret in Settings.',
+      };
+    }
+
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      return {
+        ok: false,
+        message: errBody.error || `Sync server responded with HTTP ${res.status}`,
+      };
+    }
+
+    const data = (await res.json()) as { notes?: SharedNote[] };
+    return {
+      ok: true,
+      notes: data.notes ?? localNotes.map((n) => ({ ...n, syncStatus: 'SYNCED' })),
+      message: `Synced ${(data.notes ?? localNotes).length} note(s) with cloud backend (${base}).`,
+    };
+  } catch {
+    return {
+      ok: false,
+      message: `Backend unreachable at ${base} — notes kept locally as Pending Sync.`,
+    };
+  }
+}
+
+export async function fetchLatestWatchGpsFromBackend(
+  backendUrl: string,
+  appSecret: string
+): Promise<{
+  ok: boolean;
+  reading?: {
+    latitude: number;
+    longitude: number;
+    accuracyMeters: number;
+    speedMps: number | null;
+    source: string;
+    timestampEpochMillis: number;
+  } | null;
+  message: string;
+}> {
+  const base = resolveBackendBaseUrl(backendUrl);
+  try {
+    const headers: Record<string, string> = {};
+    if (appSecret.trim()) headers['x-app-secret'] = appSecret.trim();
+    const res = await fetch(`${base}/location/latest`, { headers });
+    if (!res.ok) {
+      return { ok: false, message: `Watch GPS fetch failed (HTTP ${res.status})` };
+    }
+    const body = (await res.json()) as {
+      reading?: {
+        latitude: number;
+        longitude: number;
+        accuracyMeters: number;
+        speedMps: number | null;
+        source: string;
+        timestampEpochMillis: number;
+      } | null;
+    };
+    if (!body.reading) {
+      return { ok: true, reading: null, message: 'No watch GPS reading uploaded to backend yet.' };
+    }
+    return {
+      ok: true,
+      reading: body.reading,
+      message: `Fetched ${body.reading.source} GPS (${body.reading.latitude.toFixed(4)}, ${body.reading.longitude.toFixed(4)}).`,
+    };
+  } catch {
+    return { ok: false, message: `Backend unreachable at ${base}.` };
+  }
+}
+
+export async function extractExamTimetableViaBackend(
+  backendUrl: string,
+  appSecret: string,
+  payload: {
+    imageBase64?: string;
+    mimeType?: string;
+    rawText?: string;
+    subjects: SubjectInfo[];
+    defaultExamType: ExamType;
+  }
+): Promise<{ ok: boolean; drafts?: ParsedExamDraft[]; message: string }> {
+  const base = resolveBackendBaseUrl(backendUrl);
+  try {
+    const headers: Record<string, string> = {
+      'content-type': 'application/json',
+    };
+    if (appSecret.trim()) {
+      headers['x-app-secret'] = appSecret.trim();
+    }
+    const res = await fetch(`${base}/ocr/exam-timetable`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        imageBase64: payload.imageBase64 ?? '',
+        mimeType: payload.mimeType ?? 'image/jpeg',
+        rawText: payload.rawText ?? '',
+        subjects: payload.subjects.map((s) => ({
+          id: s.id,
+          code: s.code,
+          shortName: s.shortName,
+          name: s.name,
+        })),
+      }),
+    });
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      return {
+        ok: false,
+        message: errBody.error || `OCR endpoint returned HTTP ${res.status}`,
+      };
+    }
+    const body = (await res.json()) as {
+      examType?: ExamType;
+      exams?: {
+        dateIso?: string;
+        subjectId?: string;
+        subjectCode?: string;
+        subjectName?: string;
+        title?: string;
+        examType?: ExamType;
+        startTime?: string;
+        endTime?: string;
+        hall?: string;
+        seat?: string;
+      }[];
+    };
+    const drafts: ParsedExamDraft[] = (body.exams ?? [])
+      .filter((e) => Boolean(e.dateIso))
+      .map((e, idx) => ({
+        id: `ocr_${Date.now()}_${idx}`,
+        subjectId: e.subjectId ?? '',
+        customSubjectName: e.subjectId ? '' : e.subjectName || e.subjectCode || 'Exam',
+        title: e.title || e.subjectName || 'Scheduled Exam',
+        examType: e.examType || body.examType || payload.defaultExamType,
+        dateIso: e.dateIso || '',
+        startTime: e.startTime || '09:30',
+        endTime: e.endTime || '11:00',
+        hall: '',
+        seat: '',
+      }));
+    return { ok: true, drafts, message: `Extracted ${drafts.length} exam(s) via OCR.` };
+  } catch {
+    return {
+      ok: false,
+      message: `Backend OCR unreachable at ${base}. Use Smart Text Paste or Manual Entry below.`,
+    };
+  }
+}
+
+export interface CoachChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+}
+
+export async function sendCoachMessage(
+  backendUrl: string,
+  appSecret: string,
+  text: string,
+  contextSummary: string
+): Promise<{ reply: string; viaBackend: boolean }> {
+  const base = resolveBackendBaseUrl(backendUrl);
+  if (base && appSecret.trim()) {
+    try {
+      const res = await fetch(`${base}/chat`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-app-secret': appSecret.trim(),
+        },
+        body: JSON.stringify({ message: text }),
+      });
+      if (res.ok) {
+        const body = (await res.json()) as { reply?: string };
+        if (body.reply) {
+          return { reply: body.reply, viaBackend: true };
+        }
+      }
+    } catch {
+      // Fall back to direct offline coach guidance
+    }
+  }
+
+  return {
+    viaBackend: false,
+    reply: [
+      `Coach check-in (offline mode — add Cloud Backend URL + Secret in Settings to use live Gemini):`,
+      ``,
+      `Current status:`,
+      contextSummary,
+      ``,
+      `1. Clear pending tasks tagged for your active location zone first.`,
+      `2. Review upcoming exam gap coaching/prep days in Timetable → Exams.`,
+      `3. Log your current study or coding session in Hub → Time Log.`,
+    ].join('\n'),
+  };
+}
