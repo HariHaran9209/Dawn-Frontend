@@ -29,6 +29,8 @@ import {
 } from '../domain/dayOrderEngine';
 import { haversineMeters } from '../data/locationService';
 import {
+  ExpenseCategory,
+  ExpenseConfig,
   FollowUpAppData,
   FoodHealthTag,
   FoodItem,
@@ -48,11 +50,13 @@ import {
 } from '../types/planner';
 import { FoodTrackerPanel } from './FoodTrackerPanel';
 import { WorkoutsPanel } from './WorkoutsPanel';
+import { ExpenseManagerPanel } from './ExpenseManagerPanel';
 
 export type HubSubTab =
   | 'TODOS'
   | 'WORKOUTS'
   | 'FOOD'
+  | 'EXPENSES'
   | 'TIME'
   | 'SYLLABUS'
   | 'NOTES'
@@ -94,6 +98,24 @@ interface HubTabProps {
   onLogFoodItem: (food: FoodItem, mealSlot: MealSlot, servings: number) => void;
   onToggleSkipMeal: (mealSlot: MealSlot) => void;
   onDeleteFoodLog: (logId: string) => void;
+  // Expense Manager
+  onAddExpense: (
+    amount: number,
+    title: string,
+    category: ExpenseCategory,
+    moneySource: string,
+    dateIso: string,
+    note: string
+  ) => void;
+  onAddIncome: (
+    amount: number,
+    moneySource: string,
+    title: string,
+    dateIso: string,
+    note: string
+  ) => void;
+  onUpdateExpenseConfig: (config: Partial<ExpenseConfig>) => void;
+  onDeleteExpenseEntry: (id: string) => void;
   // Home Workouts
   onToggleWorkoutExercise: (exerciseId: string) => void;
   onCompleteWorkoutSession: () => void;
@@ -184,6 +206,10 @@ export const HubTab: React.FC<HubTabProps> = ({
   onLogFoodItem,
   onToggleSkipMeal,
   onDeleteFoodLog,
+  onAddExpense,
+  onAddIncome,
+  onUpdateExpenseConfig,
+  onDeleteExpenseEntry,
   onToggleWorkoutExercise,
   onCompleteWorkoutSession,
   onAddWorkoutExercise,
@@ -328,6 +354,7 @@ export const HubTab: React.FC<HubTabProps> = ({
             ['TODOS', 'To-Do & GPS'],
             ['WORKOUTS', 'Workouts'],
             ['FOOD', 'Food'],
+            ['EXPENSES', 'Expenses'],
             ['TIME', 'Time Tracker'],
             ['SYLLABUS', 'Syllabus'],
             ['NOTES', 'Shared Notes'],
@@ -364,6 +391,16 @@ export const HubTab: React.FC<HubTabProps> = ({
           onLogFoodItem={onLogFoodItem}
           onToggleSkipMeal={onToggleSkipMeal}
           onDeleteFoodLog={onDeleteFoodLog}
+        />
+      )}
+
+      {subTab === 'EXPENSES' && (
+        <ExpenseManagerPanel
+          data={data}
+          onAddExpense={onAddExpense}
+          onAddIncome={onAddIncome}
+          onUpdateExpenseConfig={onUpdateExpenseConfig}
+          onDeleteExpenseEntry={onDeleteExpenseEntry}
         />
       )}
 

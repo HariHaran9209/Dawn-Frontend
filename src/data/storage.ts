@@ -16,6 +16,7 @@ import {
   createSeedData,
 } from '../domain/seedData.ts';
 import type { ParsedExamDraft } from '../domain/examTimetableParser.ts';
+import { ensureMonthlyDadAllowance } from '../domain/expenseEngine.ts';
 import { DEFAULT_LOCATION_TIME_WINDOWS } from './locationService.ts';
 
 const STORAGE_KEY = 'dawn_web_state_v2';
@@ -75,49 +76,65 @@ function migrateLoadedState(parsed: Partial<FollowUpAppData> & { classmates?: un
       ? (parsed.classmates as FollowUpAppData['contacts'])
       : seed.contacts;
 
-  return {
-    ...seed,
-    ...parsed,
-    config: {
-      ...seed.config,
-      ...(parsed.config ?? {}),
-      includeSaturday: parsed.config?.includeSaturday ?? true,
-      manualAttendancePercent: parsed.config?.manualAttendancePercent ?? 100,
-      examStartDateIso: parsed.config?.examStartDateIso ?? '',
-      examEndDateIso: parsed.config?.examEndDateIso ?? '',
+  const now = new Date();
+  const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
+  return ensureMonthlyDadAllowance(
+    {
+      ...seed,
+      ...parsed,
+      config: {
+        ...seed.config,
+        ...(parsed.config ?? {}),
+        includeSaturday: parsed.config?.includeSaturday ?? true,
+        manualAttendancePercent: parsed.config?.manualAttendancePercent ?? 100,
+        examStartDateIso: parsed.config?.examStartDateIso ?? '',
+        examEndDateIso: parsed.config?.examEndDateIso ?? '',
+      },
+      subjects: baseSubjects,
+      periods: basePeriods,
+      routineBlocks: baseRoutine,
+      syllabi: baseSyllabi,
+      exams: parsed.exams ?? seed.exams,
+      examGapSchedules: parsed.examGapSchedules ?? {},
+      calendarNotes: parsed.calendarNotes ?? seed.calendarNotes,
+      todos,
+      dailyHabits:
+        Array.isArray(parsed.dailyHabits) && parsed.dailyHabits.length > 0
+          ? parsed.dailyHabits
+          : createDefaultDailyHabits(),
+      foodCatalog:
+        Array.isArray(parsed.foodCatalog) && parsed.foodCatalog.length > 0
+          ? parsed.foodCatalog
+          : createDefaultFoodCatalog(),
+      foodLogs: Array.isArray(parsed.foodLogs) ? parsed.foodLogs : [],
+      workoutExercises:
+        Array.isArray(parsed.workoutExercises) && parsed.workoutExercises.length > 0
+          ? parsed.workoutExercises
+          : createDefaultWorkoutExercises(),
+      workoutHistoryDates: Array.isArray(parsed.workoutHistoryDates) ? parsed.workoutHistoryDates : [],
+      expenseConfig: parsed.expenseConfig
+        ? {
+            monthlyDadAllowance: Number(parsed.expenseConfig.monthlyDadAllowance ?? 1000),
+            dadAllowanceEnabled: parsed.expenseConfig.dadAllowanceEnabled !== false,
+            creditedMonths: Array.isArray(parsed.expenseConfig.creditedMonths)
+              ? parsed.expenseConfig.creditedMonths
+              : [],
+          }
+        : seed.expenseConfig,
+      expenseEntries: Array.isArray(parsed.expenseEntries) ? parsed.expenseEntries : seed.expenseEntries,
+      contacts,
+      zonePoints,
+      locationTimeWindows: {
+        ...DEFAULT_LOCATION_TIME_WINDOWS,
+        ...(parsed.locationTimeWindows ?? {}),
+      },
+      currentWidgetActivity: parsed.currentWidgetActivity ?? seed.currentWidgetActivity,
+      backendUrl: parsed.backendUrl ?? seed.backendUrl,
+      activeTimer: { ...seed.activeTimer, ...(parsed.activeTimer ?? {}) },
     },
-    subjects: baseSubjects,
-    periods: basePeriods,
-    routineBlocks: baseRoutine,
-    syllabi: baseSyllabi,
-    exams: parsed.exams ?? seed.exams,
-    examGapSchedules: parsed.examGapSchedules ?? {},
-    calendarNotes: parsed.calendarNotes ?? seed.calendarNotes,
-    todos,
-    dailyHabits:
-      Array.isArray(parsed.dailyHabits) && parsed.dailyHabits.length > 0
-        ? parsed.dailyHabits
-        : createDefaultDailyHabits(),
-    foodCatalog:
-      Array.isArray(parsed.foodCatalog) && parsed.foodCatalog.length > 0
-        ? parsed.foodCatalog
-        : createDefaultFoodCatalog(),
-    foodLogs: Array.isArray(parsed.foodLogs) ? parsed.foodLogs : [],
-    workoutExercises:
-      Array.isArray(parsed.workoutExercises) && parsed.workoutExercises.length > 0
-        ? parsed.workoutExercises
-        : createDefaultWorkoutExercises(),
-    workoutHistoryDates: Array.isArray(parsed.workoutHistoryDates) ? parsed.workoutHistoryDates : [],
-    contacts,
-    zonePoints,
-    locationTimeWindows: {
-      ...DEFAULT_LOCATION_TIME_WINDOWS,
-      ...(parsed.locationTimeWindows ?? {}),
-    },
-    currentWidgetActivity: parsed.currentWidgetActivity ?? seed.currentWidgetActivity,
-    backendUrl: parsed.backendUrl ?? seed.backendUrl,
-    activeTimer: { ...seed.activeTimer, ...(parsed.activeTimer ?? {}) },
-  };
+    todayIso
+  );
 }
 
 export function loadAppData(): FollowUpAppData {
@@ -169,6 +186,7 @@ const SYNC_ID_COLLECTIONS = [
   'timeLogs',
   'sharedNotes',
   'journalEntries',
+  'expenseEntries',
   'contacts',
 ] as const;
 
@@ -180,6 +198,7 @@ const SYNC_TRACKED_SECTIONS = [
   'syllabi',
   'zonePoints',
   'workoutHistoryDates',
+  'expenseConfig',
   'config',
   'activeTimer',
   'currentWidgetActivity',

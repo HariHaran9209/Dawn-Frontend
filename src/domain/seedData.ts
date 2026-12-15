@@ -1,4 +1,5 @@
 import { DEFAULT_LOCATION_TIME_WINDOWS } from '../data/locationService.ts';
+import { createDefaultExpenseConfig, createMonthlyDadEntry } from './expenseEngine.ts';
 import type {
   ClassPeriod,
   DailyHabit,
@@ -738,6 +739,8 @@ export function createSeedData(todayIso: string = formatIsoDate(new Date())): Fo
     foodLogs: [],
     workoutExercises: createDefaultWorkoutExercises(),
     workoutHistoryDates: [],
+    expenseConfig: createDefaultExpenseConfig(todayIso.slice(0, 7)),
+    expenseEntries: [createMonthlyDadEntry(todayIso.slice(0, 7), 1000)],
     timeLogs: [],
     activeTimer: {
       category: 'STUDY',

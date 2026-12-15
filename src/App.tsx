@@ -18,6 +18,7 @@ import {
   resolveNextExam,
   resolveUpcomingRotation,
 } from './domain/dayOrderEngine';
+import { computeExpenseSummary, ensureMonthlyDadAllowance, formatRupees } from './domain/expenseEngine';
 import {
   evaluateSmartLocation,
   getCurrentBrowserPosition,
@@ -43,6 +44,8 @@ import {
   ExamItem,
   ExamPauseMode,
   ExamType,
+  ExpenseCategory,
+  ExpenseConfig,
   FollowUpAppData,
   FoodHealthTag,
   FoodItem,
@@ -514,11 +517,17 @@ export const App: React.FC = () => {
   };
 
   const buildCoachSummary = () => {
+    const expSummary = computeExpenseSummary(
+      data.expenseEntries ?? [],
+      realTodayIso.slice(0, 7),
+      realTodayIso
+    );
     return [
       `- Today: ${classStatus.statusHeadline} (${classStatus.statusSubtext})`,
       `- Attendance (Manual): ${attendanceSummary.overallPercent.toFixed(1)}%`,
       `- Next Exam: ${nextExam ? `${nextExam.exam.examType} ${nextExam.subject?.shortName ?? nextExam.exam.customSubjectName ?? ''} in ${formatDurationHms(nextExam.remainingSeconds)}` : 'None'}`,
       `- Pending To-Dos: ${data.todos.filter((t) => !t.isCompleted).length} (Active zone: ${data.activeLocation})`,
+      `- Wallet Balance: ${formatRupees(expSummary.availableBalance)} (Spent this month: ${formatRupees(expSummary.monthSpent)})`,
     ].join('\n');
   };
 
@@ -751,6 +760,10 @@ export const App: React.FC = () => {
               onOpenFood={() => {
                 setTab('HUB');
                 setHubSubTab('FOOD');
+              }}
+              onOpenExpenses={() => {
+                setTab('HUB');
+                setHubSubTab('EXPENSES');
               }}
               onSetExamPauseMode={(mode: ExamPauseMode) => {
                 updateData((d) => ({
@@ -1186,6 +1199,91 @@ export const App: React.FC = () => {
                 updateData((d) => ({
                   ...d,
                   foodLogs: d.foodLogs.filter((l) => l.id !== logId),
+                }))
+              }
+              onAddExpense={(
+                amount: number,
+                title: string,
+                category: ExpenseCategory,
+                moneySource: string,
+                dateIso: string,
+                note: string
+              ) => {
+                if (!(amount > 0) || !title.trim()) return;
+                const dIso = dateIso || realTodayIso;
+                updateData((d) => ({
+                  ...d,
+                  expenseEntries: [
+                    {
+                      id: `exp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                      type: 'EXPENSE',
+                      amount,
+                      title: title.trim(),
+                      moneySource: moneySource.trim() || 'Dad (Monthly ₹1,000)',
+                      category,
+                      dateIso: dIso,
+                      monthKey: dIso.slice(0, 7),
+                      note: note.trim(),
+                      isConstantMonthly: false,
+                      createdAtEpochMillis: Date.now(),
+                    },
+                    ...(d.expenseEntries ?? []),
+                  ],
+                }));
+                setToast(`Logged spend ${formatRupees(amount)} on ${title.trim()}.`);
+              }}
+              onAddIncome={(
+                amount: number,
+                moneySource: string,
+                title: string,
+                dateIso: string,
+                note: string
+              ) => {
+                if (!(amount > 0) || !moneySource.trim()) return;
+                const dIso = dateIso || realTodayIso;
+                updateData((d) => ({
+                  ...d,
+                  expenseEntries: [
+                    {
+                      id: `inc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                      type: 'INCOME',
+                      amount,
+                      title: title.trim() || `Money from ${moneySource.trim()}`,
+                      moneySource: moneySource.trim(),
+                      category: 'OTHER',
+                      dateIso: dIso,
+                      monthKey: dIso.slice(0, 7),
+                      note: note.trim(),
+                      isConstantMonthly: false,
+                      createdAtEpochMillis: Date.now(),
+                    },
+                    ...(d.expenseEntries ?? []),
+                  ],
+                }));
+                setToast(`Added ${formatRupees(amount)} from ${moneySource.trim()}.`);
+              }}
+              onUpdateExpenseConfig={(partial: Partial<ExpenseConfig>) => {
+                updateData((d) => {
+                  const prevCfg = d.expenseConfig ?? {
+                    monthlyDadAllowance: 1000,
+                    dadAllowanceEnabled: true,
+                    creditedMonths: [],
+                  };
+                  const nextCfg: ExpenseConfig = {
+                    ...prevCfg,
+                    ...partial,
+                  };
+                  return ensureMonthlyDadAllowance(
+                    { ...d, expenseConfig: nextCfg },
+                    realTodayIso
+                  );
+                });
+                setToast('Updated monthly Dad allowance settings.');
+              }}
+              onDeleteExpenseEntry={(id: string) =>
+                updateData((d) => ({
+                  ...d,
+                  expenseEntries: (d.expenseEntries ?? []).filter((e) => e.id !== id),
                 }))
               }
               onToggleWorkoutExercise={(exerciseId) =>

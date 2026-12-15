@@ -297,6 +297,58 @@ export interface WorkoutExercise {
   completedDateIso: string;
 }
 
+export type ExpenseEntryType = 'INCOME' | 'EXPENSE';
+
+export type ExpenseCategory =
+  | 'FOOD'
+  | 'MOVIES_FUN'
+  | 'TRAVEL_BUS'
+  | 'COLLEGE_SUPPLIES'
+  | 'SHOPPING'
+  | 'HEALTH_MEDS'
+  | 'BILLS_RECHARGE'
+  | 'OTHER';
+
+export interface ExpenseEntry {
+  id: string;
+  type: ExpenseEntryType;
+  amount: number;
+  title: string;
+  moneySource: string;
+  category: ExpenseCategory;
+  dateIso: string;
+  monthKey: string;
+  note: string;
+  isConstantMonthly?: boolean;
+  createdAtEpochMillis: number;
+}
+
+export interface ExpenseConfig {
+  monthlyDadAllowance: number;
+  dadAllowanceEnabled: boolean;
+  creditedMonths: string[];
+}
+
+export const EXPENSE_CATEGORIES: { value: ExpenseCategory; label: string; emoji: string }[] = [
+  { value: 'FOOD', label: 'Food & Snacks', emoji: '🍔' },
+  { value: 'MOVIES_FUN', label: 'Movies & Outings', emoji: '🎬' },
+  { value: 'TRAVEL_BUS', label: 'Travel / Bus', emoji: '🚌' },
+  { value: 'COLLEGE_SUPPLIES', label: 'College / Books', emoji: '📚' },
+  { value: 'SHOPPING', label: 'Shopping', emoji: '🛍️' },
+  { value: 'HEALTH_MEDS', label: 'Health / Meds', emoji: '💊' },
+  { value: 'BILLS_RECHARGE', label: 'Bills / Recharge', emoji: '📱' },
+  { value: 'OTHER', label: 'Other', emoji: '💸' },
+];
+
+export const INCOME_SOURCE_PRESETS: string[] = [
+  'Dad',
+  'Mom / Family',
+  'Friend',
+  'Pocket Cash / Gift',
+  'Cashback / Refund',
+  'Freelance / Gig',
+];
+
 export interface FollowUpAppData {
   config: DayOrderConfig;
   subjects: SubjectInfo[];
@@ -312,6 +364,8 @@ export interface FollowUpAppData {
   foodLogs: FoodLogEntry[];
   workoutExercises: WorkoutExercise[];
   workoutHistoryDates: string[];
+  expenseEntries: ExpenseEntry[];
+  expenseConfig: ExpenseConfig;
   timeLogs: TimeLogEntry[];
   activeTimer: ActiveTimerState;
   currentWidgetActivity: TimeCategory;

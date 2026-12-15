@@ -22,6 +22,7 @@ import {
   formatMinutesReadable,
   getShortWeekday,
 } from '../domain/dayOrderEngine';
+import { computeExpenseSummary, formatRupees } from '../domain/expenseEngine';
 import {
   CALENDAR_EVENT_CATEGORIES,
   EXAM_TYPE_LABELS,
@@ -50,6 +51,7 @@ interface TodayTabProps {
   onToggleDailyHabit: (id: string) => void;
   onOpenWorkouts: () => void;
   onOpenFood: () => void;
+  onOpenExpenses: () => void;
   onSetExamPauseMode: (mode: ExamPauseMode) => void;
   onMarkTodayPresent: () => void;
   onMarkTodayCollegeLeave: () => void;
@@ -80,6 +82,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
   onToggleDailyHabit,
   onOpenWorkouts,
   onOpenFood,
+  onOpenExpenses,
   onSetExamPauseMode,
   onMarkTodayPresent,
   onMarkTodayCollegeLeave,
@@ -114,6 +117,11 @@ export const TodayTab: React.FC<TodayTabProps> = ({
   const workoutDoneCount = data.workoutExercises.filter((e) => e.completedDateIso === todayIso).length;
   const workoutTotalCount = data.workoutExercises.length;
   const habitsDoneCount = data.dailyHabits.filter((h) => h.completedDateIso === todayIso).length;
+  const expenseSummary = computeExpenseSummary(
+    data.expenseEntries ?? [],
+    todayIso.slice(0, 7),
+    todayIso
+  );
 
   const totalTopics = data.syllabi.reduce(
     (s, sub) => s + sub.units.reduce((us, u) => us + u.topics.length, 0),
@@ -657,6 +665,24 @@ export const TodayTab: React.FC<TodayTabProps> = ({
               : 'Tap to start routine'}
           </span>
         </div>
+      </div>
+
+      <div className="metric-tile" onClick={onOpenExpenses}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
+          <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Money &amp; Expenses</span>
+          <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+            Dad Monthly: {formatRupees(expenseSummary.dadAllowanceThisMonth)}
+          </span>
+        </div>
+        <span
+          className="metric-value"
+          style={{ color: expenseSummary.availableBalance >= 0 ? 'var(--mint)' : 'var(--coral)' }}
+        >
+          Have {formatRupees(expenseSummary.availableBalance)}
+        </span>
+        <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+          Spent this month: {formatRupees(expenseSummary.monthSpent)} • Today: {formatRupees(expenseSummary.todaySpent)}
+        </span>
       </div>
 
       {/* Discipline Coach Bridge */}
