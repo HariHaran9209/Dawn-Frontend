@@ -39,7 +39,10 @@ import {
   ExamPauseMode,
   ExamType,
   FollowUpAppData,
+  FoodHealthTag,
+  FoodItem,
   JournalMood,
+  MealSlot,
   TaskLocation,
   TaskPriority,
   TimeCategory,
@@ -92,6 +95,18 @@ export const App: React.FC = () => {
       saveAppData(next);
       return next;
     });
+  };
+
+  const toggleDailyHabit = (id: string) => {
+    const todayIso = formatIsoDate(new Date());
+    updateData((d) => ({
+      ...d,
+      dailyHabits: d.dailyHabits.map((h) =>
+        h.id === id
+          ? { ...h, completedDateIso: h.completedDateIso === todayIso ? '' : todayIso }
+          : h
+      ),
+    }));
   };
 
   const realTodayIso = formatIsoDate(nowTick);
@@ -641,6 +656,15 @@ export const App: React.FC = () => {
                   ),
                 }))
               }
+              onToggleDailyHabit={toggleDailyHabit}
+              onOpenWorkouts={() => {
+                setTab('HUB');
+                setHubSubTab('WORKOUTS');
+              }}
+              onOpenFood={() => {
+                setTab('HUB');
+                setHubSubTab('FOOD');
+              }}
               onSetExamPauseMode={(mode: ExamPauseMode) => {
                 updateData((d) => ({
                   ...d,
@@ -942,6 +966,224 @@ export const App: React.FC = () => {
               }
               onDeleteTodo={(id) =>
                 updateData((d) => ({ ...d, todos: d.todos.filter((t) => t.id !== id) }))
+              }
+              onToggleDailyHabit={toggleDailyHabit}
+              onAddDailyHabit={(title, subtitle, location) => {
+                if (!title.trim()) return;
+                updateData((d) => ({
+                  ...d,
+                  dailyHabits: [
+                    ...d.dailyHabits,
+                    {
+                      id: `habit_${Date.now()}`,
+                      title: title.trim(),
+                      subtitle: subtitle.trim(),
+                      location,
+                      completedDateIso: '',
+                    },
+                  ],
+                }));
+                setToast(`Added constant daily to-do: ${title.trim()}.`);
+              }}
+              onDeleteDailyHabit={(id) =>
+                updateData((d) => ({
+                  ...d,
+                  dailyHabits: d.dailyHabits.filter((h) => h.id !== id),
+                }))
+              }
+              onAddFoodCatalogItem={(
+                name: string,
+                calories: number,
+                proteinGrams: number,
+                servingLabel: string,
+                healthTag: FoodHealthTag,
+                isCommonlyEaten: boolean
+              ) => {
+                if (!name.trim() || calories < 0) return;
+                updateData((d) => ({
+                  ...d,
+                  foodCatalog: [
+                    {
+                      id: `food_${Date.now()}`,
+                      name: name.trim(),
+                      calories,
+                      proteinGrams: Math.max(0, proteinGrams),
+                      servingLabel: servingLabel.trim() || '1 serving',
+                      healthTag,
+                      isCommonlyEaten,
+                    },
+                    ...d.foodCatalog,
+                  ],
+                }));
+                setToast(`Saved ${name.trim()} (${calories} kcal) to Food catalog.`);
+              }}
+              onToggleFoodCommon={(foodId) =>
+                updateData((d) => ({
+                  ...d,
+                  foodCatalog: d.foodCatalog.map((f) =>
+                    f.id === foodId ? { ...f, isCommonlyEaten: !f.isCommonlyEaten } : f
+                  ),
+                }))
+              }
+              onDeleteFoodCatalogItem={(foodId) =>
+                updateData((d) => ({
+                  ...d,
+                  foodCatalog: d.foodCatalog.filter((f) => f.id !== foodId),
+                }))
+              }
+              onLogFoodItem={(food: FoodItem, mealSlot: MealSlot, servings: number) => {
+                const safeServings = Math.max(0.25, Math.min(10, servings));
+                const totalCals = Math.round(food.calories * safeServings);
+                const totalProt = Math.round(food.proteinGrams * safeServings);
+                updateData((d) => ({
+                  ...d,
+                  foodLogs: [
+                    {
+                      id: `fl_${Date.now()}`,
+                      dateIso: realTodayIso,
+                      mealSlot,
+                      foodId: food.id,
+                      foodName: food.name,
+                      calories: totalCals,
+                      proteinGrams: totalProt,
+                      healthTag: food.healthTag,
+                      servings: safeServings,
+                      isSkipped: false,
+                      timestampEpochMillis: Date.now(),
+                    },
+                    ...d.foodLogs.filter(
+                      (l) => !(l.dateIso === realTodayIso && l.mealSlot === mealSlot && l.isSkipped)
+                    ),
+                  ],
+                }));
+                setToast(`Logged ${food.name} (${totalCals} kcal).`);
+              }}
+              onToggleSkipMeal={(mealSlot: MealSlot) => {
+                let markedSkipped = false;
+                updateData((d) => {
+                  const existing = d.foodLogs.find(
+                    (l) => l.dateIso === realTodayIso && l.mealSlot === mealSlot && l.isSkipped
+                  );
+                  if (existing) {
+                    return {
+                      ...d,
+                      foodLogs: d.foodLogs.filter((l) => l.id !== existing.id),
+                    };
+                  }
+                  markedSkipped = true;
+                  return {
+                    ...d,
+                    foodLogs: [
+                      {
+                        id: `fl_${Date.now()}`,
+                        dateIso: realTodayIso,
+                        mealSlot,
+                        foodId: '',
+                        foodName: `Skipped ${mealSlot.toLowerCase()}`,
+                        calories: 0,
+                        proteinGrams: 0,
+                        healthTag: 'UNHEALTHY',
+                        servings: 0,
+                        isSkipped: true,
+                        timestampEpochMillis: Date.now(),
+                      },
+                      ...d.foodLogs,
+                    ],
+                  };
+                });
+                setToast(
+                  markedSkipped
+                    ? `Marked ${mealSlot.toLowerCase()} as skipped today.`
+                    : `Removed skipped flag for ${mealSlot.toLowerCase()}.`
+                );
+              }}
+              onDeleteFoodLog={(logId) =>
+                updateData((d) => ({
+                  ...d,
+                  foodLogs: d.foodLogs.filter((l) => l.id !== logId),
+                }))
+              }
+              onToggleWorkoutExercise={(exerciseId) =>
+                updateData((d) => {
+                  const nextExercises = d.workoutExercises.map((ex) =>
+                    ex.id === exerciseId
+                      ? {
+                          ...ex,
+                          completedDateIso: ex.completedDateIso === realTodayIso ? '' : realTodayIso,
+                        }
+                      : ex
+                  );
+                  const allDone =
+                    nextExercises.length > 0 &&
+                    nextExercises.every((ex) => ex.completedDateIso === realTodayIso);
+                  return {
+                    ...d,
+                    workoutExercises: nextExercises,
+                    dailyHabits: d.dailyHabits.map((h) =>
+                      h.id === 'habit_workouts' || h.linkedFeature === 'WORKOUT'
+                        ? { ...h, completedDateIso: allDone ? realTodayIso : '' }
+                        : h
+                    ),
+                    workoutHistoryDates:
+                      allDone && !d.workoutHistoryDates.includes(realTodayIso)
+                        ? [realTodayIso, ...d.workoutHistoryDates]
+                        : d.workoutHistoryDates,
+                  };
+                })
+              }
+              onCompleteWorkoutSession={() => {
+                updateData((d) => ({
+                  ...d,
+                  workoutExercises: d.workoutExercises.map((ex) => ({
+                    ...ex,
+                    completedDateIso: realTodayIso,
+                  })),
+                  dailyHabits: d.dailyHabits.map((h) =>
+                    h.id === 'habit_workouts' || h.linkedFeature === 'WORKOUT'
+                      ? { ...h, completedDateIso: realTodayIso }
+                      : h
+                  ),
+                  workoutHistoryDates: d.workoutHistoryDates.includes(realTodayIso)
+                    ? d.workoutHistoryDates
+                    : [realTodayIso, ...d.workoutHistoryDates],
+                  timeLogs: [
+                    {
+                      id: `tl_${Date.now()}`,
+                      category: 'EXERCISE',
+                      label: 'Home Workout Routine',
+                      dateIso: realTodayIso,
+                      durationMinutes: 20,
+                      startTime: '',
+                    },
+                    ...d.timeLogs,
+                  ],
+                }));
+                setToast('Workout complete — marked Workouts daily habit done!');
+              }}
+              onAddWorkoutExercise={(name, targetSpec, notes, isTimerBased, defaultSeconds) => {
+                if (!name.trim()) return;
+                updateData((d) => ({
+                  ...d,
+                  workoutExercises: [
+                    ...d.workoutExercises,
+                    {
+                      id: `wo_${Date.now()}`,
+                      name: name.trim(),
+                      targetSpec: targetSpec.trim() || '12-15 reps',
+                      notes: notes.trim(),
+                      isTimerBased,
+                      defaultSeconds,
+                      completedDateIso: '',
+                    },
+                  ],
+                }));
+                setToast(`Added ${name.trim()} to Home Workouts.`);
+              }}
+              onDeleteWorkoutExercise={(exerciseId) =>
+                updateData((d) => ({
+                  ...d,
+                  workoutExercises: d.workoutExercises.filter((ex) => ex.id !== exerciseId),
+                }))
               }
               onSelectLocation={handleSelectLocation}
               onToggleGps={handleToggleGps}

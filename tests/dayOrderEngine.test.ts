@@ -202,4 +202,13 @@ test('seed data starts clean without predefined testing or contact entries and h
   assert.ok(seed.syllabi.some((s) => s.subjectId === 'pfi' && s.totalPeriods === 45 && s.units.length === 5));
   assert.ok(seed.syllabi.some((s) => s.subjectId === 'phylab'));
   assert.ok(seed.syllabi.some((s) => s.subjectId === 'egeblab'));
+  assert.deepEqual(
+    seed.dailyHabits.map((h) => h.title),
+    ['Workouts', 'Medications', 'Nasal Spray']
+  );
+  assert.equal(seed.foodCatalog.length, 5);
+  assert.ok(seed.foodCatalog.some((f) => f.isCommonlyEaten));
+  assert.equal(seed.workoutExercises.length, 6);
+  assert.ok(seed.workoutExercises.some((w) => w.name === 'Squats' && w.targetSpec === '12-15 reps'));
+  assert.ok(seed.workoutExercises.some((w) => w.name === 'Plank'));
 });

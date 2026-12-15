@@ -47,6 +47,9 @@ interface TodayTabProps {
   onSendLocationReminder: () => void;
   onGoGpsSetup: () => void;
   onToggleTodo: (id: string) => void;
+  onToggleDailyHabit: (id: string) => void;
+  onOpenWorkouts: () => void;
+  onOpenFood: () => void;
   onSetExamPauseMode: (mode: ExamPauseMode) => void;
   onMarkTodayPresent: () => void;
   onMarkTodayCollegeLeave: () => void;
@@ -74,6 +77,9 @@ export const TodayTab: React.FC<TodayTabProps> = ({
   onSendLocationReminder,
   onGoGpsSetup,
   onToggleTodo,
+  onToggleDailyHabit,
+  onOpenWorkouts,
+  onOpenFood,
   onSetExamPauseMode,
   onMarkTodayPresent,
   onMarkTodayCollegeLeave,
@@ -96,6 +102,18 @@ export const TodayTab: React.FC<TodayTabProps> = ({
   const studyMins = todayLogs
     .filter((l) => l.category === 'STUDY')
     .reduce((s, l) => s + l.durationMinutes, 0);
+
+  const todayFoodLogs = data.foodLogs.filter((l) => l.dateIso === todayIso);
+  const todayCalories = todayFoodLogs
+    .filter((l) => !l.isSkipped)
+    .reduce((s, l) => s + l.calories, 0);
+  const todayHealthyCalories = todayFoodLogs
+    .filter((l) => !l.isSkipped && l.healthTag === 'HEALTHY')
+    .reduce((s, l) => s + l.calories, 0);
+  const todaySkippedMeals = todayFoodLogs.filter((l) => l.isSkipped).length;
+  const workoutDoneCount = data.workoutExercises.filter((e) => e.completedDateIso === todayIso).length;
+  const workoutTotalCount = data.workoutExercises.length;
+  const habitsDoneCount = data.dailyHabits.filter((h) => h.completedDateIso === todayIso).length;
 
   const totalTopics = data.syllabi.reduce(
     (s, sub) => s + sub.units.reduce((us, u) => us + u.topics.length, 0),
@@ -498,6 +516,78 @@ export const TodayTab: React.FC<TodayTabProps> = ({
         </div>
       </div>
 
+      {/* Constant Daily To-Dos */}
+      {data.dailyHabits.length > 0 && (
+        <div className="card">
+          <div className="section-header">
+            <div>
+              <h3 className="section-title">Constant Daily To-Dos</h3>
+              <p className="section-subtitle">
+                {habitsDoneCount}/{data.dailyHabits.length} completed today • Auto-resets daily
+              </p>
+            </div>
+            <button type="button" className="btn btn-ghost" onClick={onGoGpsSetup}>
+              Manage →
+            </button>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {data.dailyHabits.map((habit) => {
+              const isDone = habit.completedDateIso === todayIso;
+              return (
+                <div
+                  key={habit.id}
+                  onClick={() => onToggleDailyHabit(habit.id)}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    padding: '9px 12px',
+                    borderRadius: 14,
+                    background: 'var(--surface-variant)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {isDone ? (
+                    <CheckCircle2 size={17} color="var(--text-muted)" />
+                  ) : (
+                    <Circle size={17} color="#ffffff" />
+                  )}
+                  <div style={{ flex: 1 }}>
+                    <div
+                      style={{
+                        fontSize: '0.88rem',
+                        fontWeight: 600,
+                        textDecoration: isDone ? 'line-through' : 'none',
+                        color: isDone ? 'var(--text-muted)' : 'var(--text)',
+                      }}
+                    >
+                      {habit.title}
+                    </div>
+                    {habit.subtitle && (
+                      <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                        {habit.subtitle}
+                      </div>
+                    )}
+                  </div>
+                  {habit.linkedFeature === 'WORKOUT' && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOpenWorkouts();
+                      }}
+                    >
+                      Open
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* 4 Summary Tiles */}
       <div className="grid-4">
         <div className="metric-tile" onClick={onGoAttendance}>
@@ -543,6 +633,28 @@ export const TodayTab: React.FC<TodayTabProps> = ({
           </span>
           <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
             Sleep {formatMinutesReadable(sleepMins)} • Study {formatMinutesReadable(studyMins)}
+          </span>
+        </div>
+      </div>
+
+      <div className="grid-2">
+        <div className="metric-tile" onClick={onOpenFood}>
+          <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Today&apos;s Food</span>
+          <span className="metric-value">{todayCalories} kcal</span>
+          <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+            Healthy {todayHealthyCalories} kcal • {todaySkippedMeals} skipped
+          </span>
+        </div>
+
+        <div className="metric-tile" onClick={onOpenWorkouts}>
+          <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Home Workouts</span>
+          <span className="metric-value">
+            {workoutDoneCount}/{workoutTotalCount}
+          </span>
+          <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+            {workoutDoneCount === workoutTotalCount && workoutTotalCount > 0
+              ? 'Completed today ✓'
+              : 'Tap to start routine'}
           </span>
         </div>
       </div>

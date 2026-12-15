@@ -30,9 +30,12 @@ import {
 import { haversineMeters } from '../data/locationService';
 import {
   FollowUpAppData,
+  FoodHealthTag,
+  FoodItem,
   JOURNAL_MOODS,
   JournalEntry,
   JournalMood,
+  MealSlot,
   NoteDevice,
   SharedNote,
   TASK_LOCATIONS,
@@ -43,8 +46,17 @@ import {
   TimeCategory,
   TodoCategory,
 } from '../types/planner';
+import { FoodTrackerPanel } from './FoodTrackerPanel';
+import { WorkoutsPanel } from './WorkoutsPanel';
 
-export type HubSubTab = 'TODOS' | 'TIME' | 'SYLLABUS' | 'NOTES' | 'JOURNAL';
+export type HubSubTab =
+  | 'TODOS'
+  | 'WORKOUTS'
+  | 'FOOD'
+  | 'TIME'
+  | 'SYLLABUS'
+  | 'NOTES'
+  | 'JOURNAL';
 export type SyllabusTrackerMode = 'COLLEGE' | 'PERSONAL';
 
 interface HubTabProps {
@@ -65,6 +77,34 @@ interface HubTabProps {
   ) => void;
   onToggleTodo: (id: string) => void;
   onDeleteTodo: (id: string) => void;
+  onToggleDailyHabit: (id: string) => void;
+  onAddDailyHabit: (title: string, subtitle: string, location: TaskLocation) => void;
+  onDeleteDailyHabit: (id: string) => void;
+  // Food Tracker
+  onAddFoodCatalogItem: (
+    name: string,
+    calories: number,
+    proteinGrams: number,
+    servingLabel: string,
+    healthTag: FoodHealthTag,
+    isCommonlyEaten: boolean
+  ) => void;
+  onToggleFoodCommon: (foodId: string) => void;
+  onDeleteFoodCatalogItem: (foodId: string) => void;
+  onLogFoodItem: (food: FoodItem, mealSlot: MealSlot, servings: number) => void;
+  onToggleSkipMeal: (mealSlot: MealSlot) => void;
+  onDeleteFoodLog: (logId: string) => void;
+  // Home Workouts
+  onToggleWorkoutExercise: (exerciseId: string) => void;
+  onCompleteWorkoutSession: () => void;
+  onAddWorkoutExercise: (
+    name: string,
+    targetSpec: string,
+    notes: string,
+    isTimerBased: boolean,
+    defaultSeconds: number
+  ) => void;
+  onDeleteWorkoutExercise: (exerciseId: string) => void;
   onSelectLocation: (loc: TaskLocation) => void;
   onToggleGps: (enabled: boolean) => void;
   onSendLocationReminder: () => void;
@@ -135,6 +175,19 @@ export const HubTab: React.FC<HubTabProps> = ({
   onAddTodo,
   onToggleTodo,
   onDeleteTodo,
+  onToggleDailyHabit,
+  onAddDailyHabit,
+  onDeleteDailyHabit,
+  onAddFoodCatalogItem,
+  onToggleFoodCommon,
+  onDeleteFoodCatalogItem,
+  onLogFoodItem,
+  onToggleSkipMeal,
+  onDeleteFoodLog,
+  onToggleWorkoutExercise,
+  onCompleteWorkoutSession,
+  onAddWorkoutExercise,
+  onDeleteWorkoutExercise,
   onSelectLocation,
   onToggleGps,
   onSendLocationReminder,
@@ -179,6 +232,10 @@ export const HubTab: React.FC<HubTabProps> = ({
   const [todoCat, setTodoCat] = useState<TodoCategory>('ACADEMIC');
   const [todoPriority, setTodoPriority] = useState<TaskPriority>('MEDIUM');
   const [todoSubject, setTodoSubject] = useState<string | null>(null);
+  const [showHabitModal, setShowHabitModal] = useState(false);
+  const [habitTitle, setHabitTitle] = useState('');
+  const [habitSubtitle, setHabitSubtitle] = useState('');
+  const [habitLoc, setHabitLoc] = useState<TaskLocation>('HOME');
 
   // Time modal
   const [showTimeModal, setShowTimeModal] = useState(false);
@@ -269,6 +326,8 @@ export const HubTab: React.FC<HubTabProps> = ({
         {(
           [
             ['TODOS', 'To-Do & GPS'],
+            ['WORKOUTS', 'Workouts'],
+            ['FOOD', 'Food'],
             ['TIME', 'Time Tracker'],
             ['SYLLABUS', 'Syllabus'],
             ['NOTES', 'Shared Notes'],
@@ -285,6 +344,28 @@ export const HubTab: React.FC<HubTabProps> = ({
           </button>
         ))}
       </div>
+
+      {subTab === 'WORKOUTS' && (
+        <WorkoutsPanel
+          data={data}
+          onToggleExercise={onToggleWorkoutExercise}
+          onCompleteWorkoutSession={onCompleteWorkoutSession}
+          onAddExercise={onAddWorkoutExercise}
+          onDeleteExercise={onDeleteWorkoutExercise}
+        />
+      )}
+
+      {subTab === 'FOOD' && (
+        <FoodTrackerPanel
+          data={data}
+          onAddFoodCatalogItem={onAddFoodCatalogItem}
+          onToggleFoodCommon={onToggleFoodCommon}
+          onDeleteFoodCatalogItem={onDeleteFoodCatalogItem}
+          onLogFoodItem={onLogFoodItem}
+          onToggleSkipMeal={onToggleSkipMeal}
+          onDeleteFoodLog={onDeleteFoodLog}
+        />
+      )}
 
       {/* 1. TO-DO & LOCATION REMINDERS */}
       {subTab === 'TODOS' && (
@@ -500,6 +581,88 @@ export const HubTab: React.FC<HubTabProps> = ({
               >
                 <Bell size={15} /> Notify Now
               </button>
+            </div>
+          </div>
+
+          {/* Constant Daily To-Dos (Habits) */}
+          <div className="card">
+            <div className="section-header">
+              <div>
+                <h3 className="section-title">Constant Daily To-Dos</h3>
+                <p className="section-subtitle">
+                  {data.dailyHabits.filter((h) => h.completedDateIso === todayIso).length}/
+                  {data.dailyHabits.length} done today • Auto-resets daily
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setShowHabitModal(true)}
+              >
+                <Plus size={15} /> Add Constant
+              </button>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {data.dailyHabits.map((habit) => {
+                const isDone = habit.completedDateIso === todayIso;
+                return (
+                  <div
+                    key={habit.id}
+                    className="card card-variant"
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: '10px 14px',
+                      cursor: 'pointer',
+                    }}
+                    onClick={() => onToggleDailyHabit(habit.id)}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1 }}>
+                      {isDone ? (
+                        <CheckCircle2 size={18} color="var(--text-muted)" />
+                      ) : (
+                        <Circle size={18} color="#ffffff" />
+                      )}
+                      <div>
+                        <div
+                          style={{
+                            fontWeight: 600,
+                            textDecoration: isDone ? 'line-through' : 'none',
+                            color: isDone ? 'var(--text-muted)' : 'var(--text)',
+                          }}
+                        >
+                          {habit.title}
+                        </div>
+                        {habit.subtitle && (
+                          <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                            {habit.subtitle}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    <div className="chip-row" onClick={(e) => e.stopPropagation()}>
+                      <span className="pill">Daily • {habit.location}</span>
+                      {habit.linkedFeature === 'WORKOUT' && (
+                        <button
+                          type="button"
+                          className="btn btn-ghost"
+                          onClick={() => onSelectSubTab('WORKOUTS')}
+                        >
+                          Open
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        onClick={() => onDeleteDailyHabit(habit.id)}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
@@ -1303,6 +1466,56 @@ export const HubTab: React.FC<HubTabProps> = ({
                 }}
               >
                 Save Coordinates
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showHabitModal && (
+        <div className="modal-backdrop" onClick={() => setShowHabitModal(false)}>
+          <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+            <h3 className="section-title">New Constant Daily To-Do</h3>
+            <input
+              className="input"
+              placeholder="Habit / To-Do title (e.g. Medications)"
+              value={habitTitle}
+              onChange={(e) => setHabitTitle(e.target.value)}
+            />
+            <input
+              className="input"
+              placeholder="Subtitle / note (optional)"
+              value={habitSubtitle}
+              onChange={(e) => setHabitSubtitle(e.target.value)}
+            />
+            <div className="chip-row">
+              {(['HOME', 'COLLEGE', 'ANYWHERE'] as TaskLocation[]).map((loc) => (
+                <button
+                  key={loc}
+                  type="button"
+                  className={`chip ${habitLoc === loc ? 'active' : ''}`}
+                  onClick={() => setHabitLoc(loc)}
+                >
+                  {loc}
+                </button>
+              ))}
+            </div>
+            <div className="chip-row" style={{ justifyContent: 'flex-end' }}>
+              <button type="button" className="btn" onClick={() => setShowHabitModal(false)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={!habitTitle.trim()}
+                onClick={() => {
+                  onAddDailyHabit(habitTitle, habitSubtitle, habitLoc);
+                  setHabitTitle('');
+                  setHabitSubtitle('');
+                  setShowHabitModal(false);
+                }}
+              >
+                Add
               </button>
             </div>
           </div>

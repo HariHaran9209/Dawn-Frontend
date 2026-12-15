@@ -6,6 +6,9 @@ import {
   SubjectSyllabus,
 } from '../types/planner';
 import {
+  createDefaultDailyHabits,
+  createDefaultFoodCatalog,
+  createDefaultWorkoutExercises,
   createPaavaiPeriods,
   createPaavaiRoutineBlocks,
   createPaavaiSubjects,
@@ -91,6 +94,20 @@ function migrateLoadedState(parsed: Partial<FollowUpAppData> & { classmates?: un
     examGapSchedules: parsed.examGapSchedules ?? {},
     calendarNotes: parsed.calendarNotes ?? seed.calendarNotes,
     todos,
+    dailyHabits:
+      Array.isArray(parsed.dailyHabits) && parsed.dailyHabits.length > 0
+        ? parsed.dailyHabits
+        : createDefaultDailyHabits(),
+    foodCatalog:
+      Array.isArray(parsed.foodCatalog) && parsed.foodCatalog.length > 0
+        ? parsed.foodCatalog
+        : createDefaultFoodCatalog(),
+    foodLogs: Array.isArray(parsed.foodLogs) ? parsed.foodLogs : [],
+    workoutExercises:
+      Array.isArray(parsed.workoutExercises) && parsed.workoutExercises.length > 0
+        ? parsed.workoutExercises
+        : createDefaultWorkoutExercises(),
+    workoutHistoryDates: Array.isArray(parsed.workoutHistoryDates) ? parsed.workoutHistoryDates : [],
     contacts,
     zonePoints,
     locationTimeWindows: {

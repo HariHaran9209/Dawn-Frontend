@@ -1,11 +1,14 @@
 import { DEFAULT_LOCATION_TIME_WINDOWS } from '../data/locationService.ts';
 import type {
   ClassPeriod,
+  DailyHabit,
   FollowUpAppData,
+  FoodItem,
   RoutineBlock,
   SubjectInfo,
   SubjectSyllabus,
   SyllabusTopic,
+  WorkoutExercise,
 } from '../types/planner.ts';
 import { formatIsoDate } from './dayOrderEngine.ts';
 
@@ -577,6 +580,132 @@ function defaultBackendUrl(): string {
   return 'http://localhost:3000';
 }
 
+export function createDefaultDailyHabits(): DailyHabit[] {
+  return [
+    {
+      id: 'habit_workouts',
+      title: 'Workouts',
+      subtitle: 'Home workout routine (6 exercises)',
+      location: 'HOME',
+      completedDateIso: '',
+      linkedFeature: 'WORKOUT',
+    },
+    {
+      id: 'habit_medications',
+      title: 'Medications',
+      subtitle: 'Daily medications',
+      location: 'HOME',
+      completedDateIso: '',
+    },
+    {
+      id: 'habit_nasal_spray',
+      title: 'Nasal Spray',
+      subtitle: 'Daily nasal spray',
+      location: 'HOME',
+      completedDateIso: '',
+    },
+  ];
+}
+
+export function createDefaultFoodCatalog(): FoodItem[] {
+  return [
+    {
+      id: 'food_idli_sambar',
+      name: 'Idli & Sambar',
+      calories: 240,
+      proteinGrams: 8,
+      servingLabel: '3 pcs + sambar',
+      healthTag: 'HEALTHY',
+      isCommonlyEaten: true,
+    },
+    {
+      id: 'food_rice_meals',
+      name: 'Rice, Dal & Curd Meals',
+      calories: 520,
+      proteinGrams: 14,
+      servingLabel: '1 plate',
+      healthTag: 'HEALTHY',
+      isCommonlyEaten: true,
+    },
+    {
+      id: 'food_boiled_eggs',
+      name: 'Boiled Eggs',
+      calories: 155,
+      proteinGrams: 13,
+      servingLabel: '2 eggs',
+      healthTag: 'HEALTHY',
+      isCommonlyEaten: true,
+    },
+    {
+      id: 'food_chapati_curry',
+      name: 'Chapati & Veg Curry',
+      calories: 340,
+      proteinGrams: 10,
+      servingLabel: '2 pcs + curry',
+      healthTag: 'HEALTHY',
+      isCommonlyEaten: true,
+    },
+    {
+      id: 'food_fast_snack',
+      name: 'Fried Snacks / Fast Food',
+      calories: 380,
+      proteinGrams: 4,
+      servingLabel: '1 serving',
+      healthTag: 'UNHEALTHY',
+      isCommonlyEaten: false,
+    },
+  ];
+}
+
+export function createDefaultWorkoutExercises(): WorkoutExercise[] {
+  return [
+    {
+      id: 'wo_squats',
+      name: 'Squats',
+      targetSpec: '12-15 reps',
+      notes: 'Controlled depth, chest up',
+      completedDateIso: '',
+    },
+    {
+      id: 'wo_reverse_lunges',
+      name: 'Reverse lunges',
+      targetSpec: '10 per leg',
+      notes: 'Alternate legs steadily',
+      completedDateIso: '',
+    },
+    {
+      id: 'wo_glute_bridges',
+      name: 'Glute bridges',
+      targetSpec: '15 reps',
+      notes: 'Squeeze and pause 1s at the top',
+      completedDateIso: '',
+    },
+    {
+      id: 'wo_pushups',
+      name: 'Push-ups (knees if needed)',
+      targetSpec: 'As many as you can with good form',
+      notes: 'Keep core tight and stop before form breaks',
+      completedDateIso: '',
+    },
+    {
+      id: 'wo_plank',
+      name: 'Plank',
+      targetSpec: '20-40 seconds, adding 5 seconds each week',
+      notes: 'Straight line from shoulders to heels',
+      isTimerBased: true,
+      defaultSeconds: 30,
+      completedDateIso: '',
+    },
+    {
+      id: 'wo_climbers_crunches',
+      name: 'Mountain climbers or bicycle crunches',
+      targetSpec: '20 reps',
+      notes: 'Pick either variation',
+      completedDateIso: '',
+    },
+  ];
+}
+
 export function createSeedData(todayIso: string = formatIsoDate(new Date())): FollowUpAppData {
   const subjects = createPaavaiSubjects();
   const periods = createPaavaiPeriods(subjects);
@@ -604,6 +733,11 @@ export function createSeedData(todayIso: string = formatIsoDate(new Date())): Fo
     examGapSchedules: {},
     calendarNotes: [],
     todos: [],
+    dailyHabits: createDefaultDailyHabits(),
+    foodCatalog: createDefaultFoodCatalog(),
+    foodLogs: [],
+    workoutExercises: createDefaultWorkoutExercises(),
+    workoutHistoryDates: [],
     timeLogs: [],
     activeTimer: {
       category: 'STUDY',

@@ -250,6 +250,53 @@ export interface LocationTimeWindows {
   eveningBusEnd: string;    // 19:00
 }
 
+export interface DailyHabit {
+  id: string;
+  title: string;
+  subtitle: string;
+  location: TaskLocation;
+  completedDateIso: string;
+  linkedFeature?: string;
+}
+
+export type FoodHealthTag = 'HEALTHY' | 'UNHEALTHY';
+
+export type MealSlot = 'BREAKFAST' | 'LUNCH' | 'DINNER' | 'SNACK';
+
+export interface FoodItem {
+  id: string;
+  name: string;
+  calories: number;
+  proteinGrams: number;
+  servingLabel: string;
+  healthTag: FoodHealthTag;
+  isCommonlyEaten: boolean;
+}
+
+export interface FoodLogEntry {
+  id: string;
+  dateIso: string;
+  mealSlot: MealSlot;
+  foodId: string;
+  foodName: string;
+  calories: number;
+  proteinGrams: number;
+  healthTag: FoodHealthTag;
+  servings: number;
+  isSkipped: boolean;
+  timestampEpochMillis: number;
+}
+
+export interface WorkoutExercise {
+  id: string;
+  name: string;
+  targetSpec: string;
+  notes: string;
+  isTimerBased?: boolean;
+  defaultSeconds?: number;
+  completedDateIso: string;
+}
+
 export interface FollowUpAppData {
   config: DayOrderConfig;
   subjects: SubjectInfo[];
@@ -260,6 +307,11 @@ export interface FollowUpAppData {
   examGapSchedules: Record<string, ExamGapDay>;
   calendarNotes: CalendarNote[];
   todos: TodoItem[];
+  dailyHabits: DailyHabit[];
+  foodCatalog: FoodItem[];
+  foodLogs: FoodLogEntry[];
+  workoutExercises: WorkoutExercise[];
+  workoutHistoryDates: string[];
   timeLogs: TimeLogEntry[];
   activeTimer: ActiveTimerState;
   currentWidgetActivity: TimeCategory;
