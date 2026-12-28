@@ -600,11 +600,26 @@ export const TodayTab: React.FC<TodayTabProps> = ({
       <div className="grid-4">
         <div className="metric-tile" onClick={onGoAttendance}>
           <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Attendance</span>
-          <span className="metric-value" style={{ color: 'var(--mint)' }}>
-            {attendanceSummary.overallPercent.toFixed(0)}%
+          <span
+            className="metric-value"
+            style={{
+              color: !attendanceSummary.usesAutoCalculation
+                ? 'var(--mint)'
+                : attendanceSummary.overallPercent >= attendanceSummary.targetPercent
+                  ? 'var(--mint)'
+                  : attendanceSummary.overallPercent >= attendanceSummary.targetPercent - 5
+                    ? 'var(--amber)'
+                    : 'var(--coral)',
+            }}
+          >
+            {attendanceSummary.overallPercent.toFixed(1)}%
           </span>
           <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
-            Manual entry (edit in Settings)
+            {attendanceSummary.usesAutoCalculation
+              ? `${attendanceSummary.attended}/${attendanceSummary.total} hrs${
+                  attendanceSummary.missedHours > 0 ? ` (-${attendanceSummary.missedHours}h)` : ''
+                }`
+              : 'Manual entry (edit in Settings)'}
           </span>
         </div>
 

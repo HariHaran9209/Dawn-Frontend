@@ -3,6 +3,8 @@ import test from 'node:test';
 import {
   addDaysIso,
   computeAttendanceSummary,
+  getLeaveDayImpact,
+  getPeriodHourCount,
   resolveClassStatusNow,
   resolveDaySchedule,
 } from '../src/domain/dayOrderEngine.ts';
@@ -129,6 +131,68 @@ test('attendance summary defaults to 100% and uses manualAttendancePercent', () 
   assert.equal(computeAttendanceSummary(data, mondayIso).overallPercent, 100);
   const manual = { ...data, config: { ...data.config, manualAttendancePercent: 92.5 } };
   assert.equal(computeAttendanceSummary(manual, mondayIso).overallPercent, 92.5);
+});
+
+test('personal leave deducts subject periods and overall hours; upcoming only affects projected %', () => {
+  const { mondayIso, data } = cleanMondaySeed();
+  const tuesday = addDaysIso(mondayIso, 1); // Day 2 (future relative to mondayIso)
+  const wednesday = addDaysIso(mondayIso, 2); // Day 3 (college leave)
+
+  // Every Day Order 1..6 sums to 7 periods (double-slot 11:05-12:40 counts as 2)
+  for (let offset = 0; offset < 6; offset += 1) {
+    const iso = addDaysIso(mondayIso, offset);
+    const impact = getLeaveDayImpact(data, iso, mondayIso);
+    assert.equal(impact.totalHours, 7);
+  }
+  assert.equal(
+    getPeriodHourCount({
+      id: 'triple',
+      dayOrder: 1,
+      periodNumber: 1,
+      subjectId: 'phycmlab',
+      startTime: '09:15',
+      endTime: '11:30',
+      room: '',
+      isLab: true,
+    }),
+    3
+  );
+
+  const withLeaves: FollowUpAppData = {
+    ...data,
+    config: { ...data.config, semesterTotalHours: 420 },
+    attendanceRecords: {
+      [mondayIso]: { dateIso: mondayIso, leaveType: 'UNANNOUNCED_LEAVE', periodStatuses: {} }, // Day 1: 7h
+      [tuesday]: { dateIso: tuesday, leaveType: 'UPCOMING_LEAVE', periodStatuses: {} }, // Day 2: 7h
+      [wednesday]: { dateIso: wednesday, leaveType: 'COLLEGE_LEAVE', periodStatuses: {} }, // 0h deducted
+    },
+  };
+
+  const summary = computeAttendanceSummary(withLeaves, mondayIso);
+  assert.equal(summary.usesAutoCalculation, true);
+  assert.equal(summary.total, 420);
+  assert.equal(summary.missedHours, 7);
+  assert.equal(summary.attended, 413);
+  assert.ok(Math.abs(summary.overallPercent - (413 / 420) * 100) < 0.01);
+  assert.equal(summary.upcomingMissedHours, 7);
+  assert.equal(summary.projectedAttended, 406);
+  assert.ok(Math.abs(summary.projectedPercent - (406 / 420) * 100) < 0.01);
+
+  const mc = summary.subjectStats.find((s) => s.subject.id === 'mc')!;
+  assert.equal(mc.total, 60);
+  assert.equal(mc.missedHours, 1);
+  assert.equal(mc.attended, 59);
+  assert.equal(mc.upcomingMissedHours, 1);
+  assert.equal(mc.projectedAttended, 58);
+
+  const phyLab = summary.subjectStats.find((s) => s.subject.id === 'phycmlab')!;
+  assert.equal(phyLab.missedHours, 2); // Day 1 p3 (11:05-12:40) counts as 2 periods
+  assert.equal(phyLab.upcomingMissedHours, 2); // Day 2 p6 + p7
+
+  const pfi = summary.subjectStats.find((s) => s.subject.id === 'pfi')!;
+  assert.equal(pfi.total, 45);
+  assert.equal(pfi.attended, 44);
+  assert.ok(Math.abs(pfi.percent - (44 / 45) * 100) < 0.01);
 });
 
 test('exam timetable parser matches Paavai subject codes and dates', () => {

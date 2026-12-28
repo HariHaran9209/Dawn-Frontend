@@ -18,6 +18,7 @@ import {
   diffDaysIso,
   formatIsoDate,
   getFullWeekday,
+  getLeaveDayImpact,
   resolveDaySchedule,
 } from '../domain/dayOrderEngine';
 import {
@@ -125,6 +126,17 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
   const selectedSchedule = resolveDaySchedule(data, selectedDateIso, todayIso);
   const selectedRecord = data.attendanceRecords[selectedDateIso];
   const selectedDayNotes = data.calendarNotes.filter((n) => n.dateIso === selectedDateIso);
+  const leaveModalImpact = leaveModalType ? getLeaveDayImpact(data, leaveDate, todayIso) : null;
+  const visibleSubjectStats = summary.subjectStats.filter(
+    (s) => s.total > 0 || s.missedHours > 0 || s.upcomingMissedHours > 0
+  );
+  const percentColor = !summary.usesAutoCalculation
+    ? 'var(--mint)'
+    : summary.overallPercent >= summary.targetPercent
+      ? 'var(--mint)'
+      : summary.overallPercent >= summary.targetPercent - 5
+        ? 'var(--amber)'
+        : 'var(--coral)';
   const upcomingNotes = data.calendarNotes
     .filter((n) => n.dateIso >= todayIso)
     .slice()
@@ -161,14 +173,32 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
                   style={{
                     fontSize: '2.4rem',
                     fontWeight: 800,
-                    color: 'var(--mint)',
+                    color: percentColor,
                   }}
                 >
                   {summary.overallPercent.toFixed(1)}%
                 </div>
                 <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
-                  Manual mode (defaults to 100%) — update anytime in Settings when your official percentage is released.
+                  {summary.usesAutoCalculation ? (
+                    <>
+                      <strong>
+                        {summary.attended} / {summary.total} periods
+                      </strong>{' '}
+                      attended • {summary.missedHours} hr{summary.missedHours === 1 ? '' : 's'} missed
+                      {!summary.hasFixedSemesterTotal &&
+                        ' (using sum of subject totals — set fixed Semester Total Hours in Settings)'}
+                    </>
+                  ) : (
+                    'Manual mode (defaults to 100%) — set Semester Total Hours in Settings or log a leave to auto-calculate.'
+                  )}
                 </div>
+                {summary.usesAutoCalculation && summary.upcomingMissedHours > 0 && (
+                  <div style={{ fontSize: '0.82rem', color: 'var(--amber)', marginTop: 4 }}>
+                    Projected after upcoming leave{summary.upcomingLeaveCount === 1 ? '' : 's'}:{' '}
+                    <strong>{summary.projectedPercent.toFixed(1)}%</strong> ({summary.projectedAttended}{' '}
+                    / {summary.projectedTotal} periods, -{summary.upcomingMissedHours}h)
+                  </div>
+                )}
               </div>
             </div>
 
@@ -177,16 +207,110 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
                 className="progress-fill"
                 style={{
                   width: `${Math.min(100, summary.overallPercent)}%`,
-                  background: 'var(--mint)',
+                  background: percentColor,
                 }}
               />
             </div>
 
             <div className="chip-row">
               <span className="pill pill-primary">{summary.collegeLeaveCount} College Leave</span>
-              <span className="pill pill-coral">{summary.unannouncedLeaveCount} Personal Leave</span>
-              <span className="pill pill-amber">{summary.upcomingLeaveCount} Upcoming Leave</span>
+              <span className="pill pill-coral">
+                {summary.unannouncedLeaveCount} Personal Leave
+                {summary.missedHours > 0 ? ` (${summary.missedHours}h)` : ''}
+              </span>
+              <span className="pill pill-amber">
+                {summary.upcomingLeaveCount} Upcoming Leave
+                {summary.upcomingMissedHours > 0 ? ` (${summary.upcomingMissedHours}h)` : ''}
+              </span>
+              <span className="pill">Target {summary.targetPercent}%</span>
             </div>
+          </div>
+
+          <div className="card">
+            <div className="section-header">
+              <div>
+                <h3 className="section-title">Subject-Wise Attendance</h3>
+                <p className="section-subtitle">
+                  Missed periods/hours deducted from each subject&apos;s total periods (edit totals in Settings)
+                </p>
+              </div>
+            </div>
+            {visibleSubjectStats.length === 0 ? (
+              <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
+                No subject totals or leave hours yet. Set subject total periods in Settings → Day-Order &amp; Attendance %.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {visibleSubjectStats.map((stat) => {
+                  const hasTotal = stat.total > 0;
+                  const barColor = !hasTotal
+                    ? 'var(--primary)'
+                    : stat.percent >= summary.targetPercent
+                      ? 'var(--mint)'
+                      : stat.percent >= summary.targetPercent - 5
+                        ? 'var(--amber)'
+                        : 'var(--coral)';
+                  return (
+                    <div
+                      key={stat.subject.id}
+                      style={{
+                        background: 'var(--surface-variant)',
+                        borderRadius: 12,
+                        padding: '10px 12px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 6,
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: 8,
+                        }}
+                      >
+                        <div>
+                          <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>
+                            {stat.subject.shortName}
+                            <span style={{ color: 'var(--text-muted)', fontWeight: 400, marginLeft: 6, fontSize: '0.8rem' }}>
+                              {stat.subject.name}
+                            </span>
+                          </div>
+                          <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                            {hasTotal
+                              ? `${stat.attended} / ${stat.total} periods`
+                              : 'Set total periods in Settings for %'}
+                            {stat.missedHours > 0 ? ` • -${stat.missedHours}h missed` : ''}
+                            {stat.upcomingMissedHours > 0
+                              ? ` • Projected: ${
+                                  hasTotal
+                                    ? `${stat.projectedPercent.toFixed(1)}% (-${stat.upcomingMissedHours}h)`
+                                    : `-${stat.upcomingMissedHours}h`
+                                }`
+                              : ''}
+                          </div>
+                        </div>
+                        <div style={{ textAlign: 'right', fontWeight: 800, fontSize: '0.96rem', color: barColor }}>
+                          {hasTotal ? `${stat.percent.toFixed(1)}%` : `${stat.missedHours}h`}
+                        </div>
+                      </div>
+                      {hasTotal && (
+                        <div className="progress-track" style={{ height: 6 }}>
+                          <div
+                            className="progress-fill"
+                            style={{
+                              width: `${Math.min(100, stat.percent)}%`,
+                              background: barColor,
+                            }}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <div className="card">
@@ -616,6 +740,40 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
               value={leaveDate}
               onChange={(e) => setLeaveDate(e.target.value)}
             />
+            {leaveModalImpact && leaveModalType !== 'COLLEGE_LEAVE' && (
+              <div
+                style={{
+                  background: 'var(--surface-variant)',
+                  borderRadius: 12,
+                  padding: '10px 12px',
+                  fontSize: '0.82rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
+                }}
+              >
+                {leaveModalImpact.totalHours > 0 ? (
+                  <>
+                    <div style={{ fontWeight: 700 }}>
+                      Day {leaveModalImpact.schedule.dayOrder} • {leaveModalImpact.totalHours} period
+                      {leaveModalImpact.totalHours === 1 ? '' : 's'} will be{' '}
+                      {leaveModalType === 'UPCOMING_LEAVE' ? 'projected as missed' : 'deducted'}
+                    </div>
+                    <div className="chip-row">
+                      {leaveModalImpact.bySubject.map((item) => (
+                        <span key={item.subjectId} className="pill">
+                          {item.shortName}: {item.hours}h
+                        </span>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <div style={{ color: 'var(--text-muted)' }}>
+                    No regular classes scheduled on {leaveDate} (0 hours deducted).
+                  </div>
+                )}
+              </div>
+            )}
             <input
               className="input"
               placeholder="Reason / Note"

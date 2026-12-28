@@ -17,6 +17,7 @@ import {
 } from '../domain/seedData.ts';
 import type { ParsedExamDraft } from '../domain/examTimetableParser.ts';
 import { ensureMonthlyDadAllowance } from '../domain/expenseEngine.ts';
+import { createDefaultQuestionBank } from './questionBankSeed.ts';
 import { DEFAULT_LOCATION_TIME_WINDOWS } from './locationService.ts';
 
 const STORAGE_KEY = 'dawn_web_state_v2';
@@ -88,6 +89,7 @@ function migrateLoadedState(parsed: Partial<FollowUpAppData> & { classmates?: un
         ...(parsed.config ?? {}),
         includeSaturday: parsed.config?.includeSaturday ?? true,
         manualAttendancePercent: parsed.config?.manualAttendancePercent ?? 100,
+        semesterTotalHours: parsed.config?.semesterTotalHours ?? 0,
         examStartDateIso: parsed.config?.examStartDateIso ?? '',
         examEndDateIso: parsed.config?.examEndDateIso ?? '',
       },
@@ -123,6 +125,19 @@ function migrateLoadedState(parsed: Partial<FollowUpAppData> & { classmates?: un
           }
         : seed.expenseConfig,
       expenseEntries: Array.isArray(parsed.expenseEntries) ? parsed.expenseEntries : seed.expenseEntries,
+      questionBankItems:
+        Array.isArray(parsed.questionBankItems) && parsed.questionBankItems.length > 0
+          ? parsed.questionBankItems.map((item) => ({
+              ...item,
+              unitNumber: Math.min(5, Math.max(1, Number(item.unitNumber) || 1)),
+              marks: Math.max(1, Math.round(Number(item.marks) || 2)),
+              btLevel: typeof item.btLevel === 'string' ? item.btLevel : '',
+              notes: typeof item.notes === 'string' ? item.notes : '',
+              isCompleted: Boolean(item.isCompleted),
+              createdAtEpochMillis: Number(item.createdAtEpochMillis) || 0,
+              updatedAtEpochMillis: Number(item.updatedAtEpochMillis) || 0,
+            }))
+          : createDefaultQuestionBank(),
       contacts,
       zonePoints,
       locationTimeWindows: {
@@ -187,6 +202,7 @@ const SYNC_ID_COLLECTIONS = [
   'sharedNotes',
   'journalEntries',
   'expenseEntries',
+  'questionBankItems',
   'contacts',
 ] as const;
 

@@ -45,6 +45,8 @@ export interface SubjectAttendanceStat {
   subject: SubjectInfo;
   attended: number;
   total: number;
+  missedHours: number;
+  upcomingMissedHours: number;
   projectedAttended: number;
   projectedTotal: number;
   safeToSkip: number;
@@ -56,6 +58,8 @@ export interface SubjectAttendanceStat {
 export interface AttendanceSummary {
   attended: number;
   total: number;
+  missedHours: number;
+  upcomingMissedHours: number;
   projectedAttended: number;
   projectedTotal: number;
   targetPercent: number;
@@ -65,6 +69,14 @@ export interface AttendanceSummary {
   unannouncedLeaveCount: number;
   collegeLeaveCount: number;
   upcomingLeaveCount: number;
+  usesAutoCalculation: boolean;
+  hasFixedSemesterTotal: boolean;
+}
+
+export interface LeaveDayImpact {
+  schedule: DayScheduleInfo;
+  totalHours: number;
+  bySubject: { subjectId: string; shortName: string; name: string; hours: number }[];
 }
 
 export interface NextExamCountdown {
@@ -504,6 +516,57 @@ export function resolveClassStatusNow(
   };
 }
 
+export function getPeriodHourCount(period: ClassPeriod): number {
+  const durationMinutes = Math.max(0, timeToSeconds(period.endTime) - timeToSeconds(period.startTime)) / 60;
+  if (durationMinutes <= 0) return 1;
+  return Math.max(1, Math.round(durationMinutes / 50));
+}
+
+export function resolveSubjectTotalPeriods(data: FollowUpAppData, subject: SubjectInfo): number {
+  if ((subject.baselineTotal ?? 0) > 0) {
+    return Math.round(subject.baselineTotal);
+  }
+  const directSyllabus = data.syllabi.find((s) => s.subjectId === subject.id);
+  let total = Math.max(0, directSyllabus?.totalPeriods ?? 0);
+  if (subject.id === 'csei') {
+    const commLab = data.syllabi.find((s) => s.subjectId === 'cseilab');
+    total += Math.max(0, commLab?.totalPeriods ?? 0);
+  }
+  return total;
+}
+
+export function getLeaveDayImpact(
+  data: FollowUpAppData,
+  dateIso: string,
+  referenceTodayIso: string = formatIsoDate(new Date())
+): LeaveDayImpact {
+  const schedule = resolveDaySchedule(data, dateIso, referenceTodayIso);
+  if (schedule.status !== 'ACTIVE' || schedule.periods.length === 0) {
+    return { schedule, totalHours: 0, bySubject: [] };
+  }
+  const subjectMap = new Map(data.subjects.map((s) => [s.id, s]));
+  const totals = new Map<string, number>();
+  let totalHours = 0;
+
+  for (const period of schedule.periods) {
+    const hours = getPeriodHourCount(period);
+    totalHours += hours;
+    totals.set(period.subjectId, (totals.get(period.subjectId) ?? 0) + hours);
+  }
+
+  const bySubject = Array.from(totals.entries()).map(([subjectId, hours]) => {
+    const subj = subjectMap.get(subjectId);
+    return {
+      subjectId,
+      shortName: subj?.shortName ?? subjectId.toUpperCase(),
+      name: subj?.name ?? subjectId,
+      hours,
+    };
+  });
+
+  return { schedule, totalHours, bySubject };
+}
+
 export function computeAttendanceSummary(
   data: FollowUpAppData,
   referenceTodayIso: string = formatIsoDate(new Date())
@@ -512,42 +575,114 @@ export function computeAttendanceSummary(
   let collegeLeaveCount = 0;
   let upcomingLeaveCount = 0;
 
+  const missedBySubject = new Map<string, number>();
+  const upcomingMissedBySubject = new Map<string, number>();
+  let totalMissedHours = 0;
+  let totalUpcomingMissedHours = 0;
+
   for (const record of Object.values(data.attendanceRecords)) {
     if (!parseIsoDate(record.dateIso)) continue;
-    if (record.leaveType === 'COLLEGE_LEAVE') collegeLeaveCount += 1;
-    else if (record.leaveType === 'UNANNOUNCED_LEAVE' && record.dateIso <= referenceTodayIso) {
+    if (record.leaveType === 'COLLEGE_LEAVE') {
+      collegeLeaveCount += 1;
+    } else if (record.leaveType === 'UNANNOUNCED_LEAVE' && record.dateIso <= referenceTodayIso) {
       unannouncedLeaveCount += 1;
+      const impact = getLeaveDayImpact(data, record.dateIso, referenceTodayIso);
+      totalMissedHours += impact.totalHours;
+      for (const entry of impact.bySubject) {
+        missedBySubject.set(entry.subjectId, (missedBySubject.get(entry.subjectId) ?? 0) + entry.hours);
+      }
     } else if (record.leaveType === 'UPCOMING_LEAVE' && record.dateIso > referenceTodayIso) {
       upcomingLeaveCount += 1;
+      const impact = getLeaveDayImpact(data, record.dateIso, referenceTodayIso);
+      totalUpcomingMissedHours += impact.totalHours;
+      for (const entry of impact.bySubject) {
+        upcomingMissedBySubject.set(
+          entry.subjectId,
+          (upcomingMissedBySubject.get(entry.subjectId) ?? 0) + entry.hours
+        );
+      }
     }
   }
 
   const manualPct = Math.max(0, Math.min(100, data.config.manualAttendancePercent ?? 100));
   const target = Math.max(50, Math.min(95, data.config.attendanceTargetPercent || 75));
-  const subjectStats: SubjectAttendanceStat[] = data.subjects.map((subject) => ({
-    subject,
-    attended: 0,
-    total: 0,
-    projectedAttended: 0,
-    projectedTotal: 0,
-    safeToSkip: 0,
-    classesNeeded: 0,
-    percent: manualPct,
-    projectedPercent: manualPct,
-  }));
+  const configuredSemesterTotal = Math.max(0, Math.round(data.config.semesterTotalHours ?? 0));
+  const hasAnyLeaveHours = totalMissedHours > 0 || totalUpcomingMissedHours > 0;
+  const hasFixedSemesterTotal = configuredSemesterTotal > 0;
+
+  let sumSubjectTotals = 0;
+  const subjectStats: SubjectAttendanceStat[] = data.subjects.map((subject) => {
+    const missedHours = missedBySubject.get(subject.id) ?? 0;
+    const upcomingMissedHours = upcomingMissedBySubject.get(subject.id) ?? 0;
+    const total = resolveSubjectTotalPeriods(data, subject);
+    sumSubjectTotals += total;
+
+    if (total > 0) {
+      const attended = Math.max(0, total - missedHours);
+      const projectedAttended = Math.max(0, total - missedHours - upcomingMissedHours);
+      const minRequired = Math.ceil((target / 100) * total);
+      const safeToSkip = Math.max(0, attended - minRequired);
+      const classesNeeded = Math.max(0, minRequired - attended);
+      const percent = (attended / total) * 100;
+      const projectedPercent = (projectedAttended / total) * 100;
+      return {
+        subject,
+        attended,
+        total,
+        missedHours,
+        upcomingMissedHours,
+        projectedAttended,
+        projectedTotal: total,
+        safeToSkip,
+        classesNeeded,
+        percent,
+        projectedPercent,
+      };
+    }
+
+    return {
+      subject,
+      attended: 0,
+      total: 0,
+      missedHours,
+      upcomingMissedHours,
+      projectedAttended: 0,
+      projectedTotal: 0,
+      safeToSkip: 0,
+      classesNeeded: 0,
+      percent: manualPct,
+      projectedPercent: manualPct,
+    };
+  });
+
+  const overallTotal = hasFixedSemesterTotal ? configuredSemesterTotal : sumSubjectTotals;
+  const usesAutoCalculation = (hasFixedSemesterTotal || hasAnyLeaveHours) && overallTotal > 0;
+
+  const overallAttended = usesAutoCalculation ? Math.max(0, overallTotal - totalMissedHours) : 0;
+  const overallProjectedAttended = usesAutoCalculation
+    ? Math.max(0, overallTotal - totalMissedHours - totalUpcomingMissedHours)
+    : 0;
+  const overallPercent = usesAutoCalculation ? (overallAttended / overallTotal) * 100 : manualPct;
+  const projectedPercent = usesAutoCalculation
+    ? (overallProjectedAttended / overallTotal) * 100
+    : manualPct;
 
   return {
-    attended: 0,
-    total: 0,
-    projectedAttended: 0,
-    projectedTotal: 0,
+    attended: overallAttended,
+    total: usesAutoCalculation ? overallTotal : 0,
+    missedHours: totalMissedHours,
+    upcomingMissedHours: totalUpcomingMissedHours,
+    projectedAttended: overallProjectedAttended,
+    projectedTotal: usesAutoCalculation ? overallTotal : 0,
     targetPercent: target,
-    overallPercent: manualPct,
-    projectedPercent: manualPct,
+    overallPercent,
+    projectedPercent,
     subjectStats,
     unannouncedLeaveCount,
     collegeLeaveCount,
     upcomingLeaveCount,
+    usesAutoCalculation,
+    hasFixedSemesterTotal,
   };
 }
 

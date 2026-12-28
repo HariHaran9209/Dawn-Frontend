@@ -60,6 +60,7 @@ export interface DayOrderConfig {
   examEndDateIso: string;
   attendanceTargetPercent: number;
   manualAttendancePercent: number;
+  semesterTotalHours: number;
 }
 
 export interface SubjectInfo {
@@ -329,6 +330,19 @@ export interface ExpenseConfig {
   creditedMonths: string[];
 }
 
+export interface QuestionBankItem {
+  id: string;
+  subjectId: string;
+  unitNumber: number; // 1..5
+  marks: number; // typically 2, 8, 16 (supports exact marks like 4, 6, 10, 12)
+  question: string;
+  btLevel: string;
+  isCompleted: boolean;
+  notes: string;
+  createdAtEpochMillis: number;
+  updatedAtEpochMillis: number;
+}
+
 export const EXPENSE_CATEGORIES: { value: ExpenseCategory; label: string; emoji: string }[] = [
   { value: 'FOOD', label: 'Food & Snacks', emoji: '🍔' },
   { value: 'MOVIES_FUN', label: 'Movies & Outings', emoji: '🎬' },
@@ -366,6 +380,7 @@ export interface FollowUpAppData {
   workoutHistoryDates: string[];
   expenseEntries: ExpenseEntry[];
   expenseConfig: ExpenseConfig;
+  questionBankItems: QuestionBankItem[];
   timeLogs: TimeLogEntry[];
   activeTimer: ActiveTimerState;
   currentWidgetActivity: TimeCategory;

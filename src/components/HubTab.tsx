@@ -51,6 +51,8 @@ import {
 import { FoodTrackerPanel } from './FoodTrackerPanel';
 import { WorkoutsPanel } from './WorkoutsPanel';
 import { ExpenseManagerPanel } from './ExpenseManagerPanel';
+import { QuestionBankPanel } from './QuestionBankPanel';
+import type { QuestionBankItem } from '../types/planner';
 
 export type HubSubTab =
   | 'TODOS'
@@ -59,6 +61,7 @@ export type HubSubTab =
   | 'EXPENSES'
   | 'TIME'
   | 'SYLLABUS'
+  | 'QUESTION_BANK'
   | 'NOTES'
   | 'JOURNAL';
 export type SyllabusTrackerMode = 'COLLEGE' | 'PERSONAL';
@@ -116,6 +119,20 @@ interface HubTabProps {
   ) => void;
   onUpdateExpenseConfig: (config: Partial<ExpenseConfig>) => void;
   onDeleteExpenseEntry: (id: string) => void;
+  // Question Bank
+  onToggleQuestionBankItem: (id: string) => void;
+  onSaveQuestionBankItem: (
+    existingId: string | null,
+    subjectId: string,
+    unitNumber: number,
+    marks: number,
+    question: string,
+    btLevel: string,
+    notes: string
+  ) => void;
+  onBulkAddQuestionBankItems: (items: QuestionBankItem[]) => void;
+  onDeleteQuestionBankItem: (id: string) => void;
+  onRestoreDefaultQuestionBank: (defaults: QuestionBankItem[]) => void;
   // Home Workouts
   onToggleWorkoutExercise: (exerciseId: string) => void;
   onCompleteWorkoutSession: () => void;
@@ -210,6 +227,11 @@ export const HubTab: React.FC<HubTabProps> = ({
   onAddIncome,
   onUpdateExpenseConfig,
   onDeleteExpenseEntry,
+  onToggleQuestionBankItem,
+  onSaveQuestionBankItem,
+  onBulkAddQuestionBankItems,
+  onDeleteQuestionBankItem,
+  onRestoreDefaultQuestionBank,
   onToggleWorkoutExercise,
   onCompleteWorkoutSession,
   onAddWorkoutExercise,
@@ -357,6 +379,7 @@ export const HubTab: React.FC<HubTabProps> = ({
             ['EXPENSES', 'Expenses'],
             ['TIME', 'Time Tracker'],
             ['SYLLABUS', 'Syllabus'],
+            ['QUESTION_BANK', 'Q-Bank'],
             ['NOTES', 'Shared Notes'],
             ['JOURNAL', 'Journal Diary'],
           ] as [HubSubTab, string][]
@@ -401,6 +424,18 @@ export const HubTab: React.FC<HubTabProps> = ({
           onAddIncome={onAddIncome}
           onUpdateExpenseConfig={onUpdateExpenseConfig}
           onDeleteExpenseEntry={onDeleteExpenseEntry}
+        />
+      )}
+
+      {subTab === 'QUESTION_BANK' && (
+        <QuestionBankPanel
+          data={data}
+          onToggleQuestion={onToggleQuestionBankItem}
+          onSaveQuestion={onSaveQuestionBankItem}
+          onBulkAddQuestions={onBulkAddQuestionBankItems}
+          onDeleteQuestion={onDeleteQuestionBankItem}
+          onRestoreBundled={onRestoreDefaultQuestionBank}
+          onNotify={onCopySuccess}
         />
       )}
 

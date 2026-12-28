@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { RefreshCw, Trash2, X } from 'lucide-react';
+import { resolveSubjectTotalPeriods } from '../domain/dayOrderEngine';
 import {
   EXAM_GAP_MODE_LABELS,
   EXAM_TYPE_LABELS,
@@ -283,9 +284,48 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
         {section === 'CYCLE_ATT' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div className="grid-2">
+              <div>
+                <label style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                  Fixed Semester Total Hours (0 = sum subject totals)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  className="input"
+                  value={data.config.semesterTotalHours ?? 0}
+                  onChange={(e) => {
+                    const val = Math.max(0, Math.round(Number(e.target.value) || 0));
+                    onUpdateData((d) => ({
+                      ...d,
+                      config: { ...d.config, semesterTotalHours: val },
+                    }));
+                  }}
+                />
+              </div>
+              <div>
+                <label style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                  Target Attendance % (50–95)
+                </label>
+                <input
+                  type="number"
+                  min="50"
+                  max="95"
+                  className="input"
+                  value={data.config.attendanceTargetPercent}
+                  onChange={(e) => {
+                    const val = Math.max(50, Math.min(95, Math.round(Number(e.target.value) || 75)));
+                    onUpdateData((d) => ({
+                      ...d,
+                      config: { ...d.config, attendanceTargetPercent: val },
+                    }));
+                  }}
+                />
+              </div>
+            </div>
             <div>
               <label style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-                Manual Attendance Percentage (%) — Defaults to 100%
+                Manual Fallback Attendance % (used when total is 0 and no leaves logged)
               </label>
               <input
                 type="number"
@@ -302,6 +342,45 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   }));
                 }}
               />
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div style={{ fontWeight: 700, fontSize: '0.86rem' }}>
+                Subject Total Periods (leave deduction denominator)
+              </div>
+              <div className="grid-2">
+                {data.subjects.map((subj) => (
+                  <div
+                    key={subj.id}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      background: 'var(--surface-variant)',
+                      borderRadius: 10,
+                      padding: '6px 10px',
+                    }}
+                  >
+                    <span style={{ fontSize: '0.82rem', fontWeight: 600 }}>{subj.shortName}</span>
+                    <input
+                      type="number"
+                      min="0"
+                      className="input"
+                      style={{ width: 82, padding: '4px 8px' }}
+                      value={resolveSubjectTotalPeriods(data, subj)}
+                      onChange={(e) => {
+                        const val = Math.max(0, Math.round(Number(e.target.value) || 0));
+                        onUpdateData((d) => ({
+                          ...d,
+                          subjects: d.subjects.map((s) =>
+                            s.id === subj.id ? { ...s, baselineTotal: val } : s
+                          ),
+                        }));
+                      }}
+                    />
+                  </div>
+                ))}
+              </div>
             </div>
             <div className="grid-2">
               <div>

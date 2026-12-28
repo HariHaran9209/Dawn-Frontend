@@ -1,4 +1,5 @@
 import { DEFAULT_LOCATION_TIME_WINDOWS } from '../data/locationService.ts';
+import { createDefaultQuestionBank } from '../data/questionBankSeed.ts';
 import { createDefaultExpenseConfig, createMonthlyDadEntry } from './expenseEngine.ts';
 import type {
   ClassPeriod,
@@ -725,6 +726,7 @@ export function createSeedData(todayIso: string = formatIsoDate(new Date())): Fo
       examEndDateIso: '',
       attendanceTargetPercent: 75,
       manualAttendancePercent: 100,
+      semesterTotalHours: 0,
     },
     subjects,
     periods,
@@ -741,6 +743,7 @@ export function createSeedData(todayIso: string = formatIsoDate(new Date())): Fo
     workoutHistoryDates: [],
     expenseConfig: createDefaultExpenseConfig(todayIso.slice(0, 7)),
     expenseEntries: [createMonthlyDadEntry(todayIso.slice(0, 7), 1000)],
+    questionBankItems: createDefaultQuestionBank(),
     timeLogs: [],
     activeTimer: {
       category: 'STUDY',

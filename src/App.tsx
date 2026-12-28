@@ -51,6 +51,7 @@ import {
   FoodItem,
   JournalMood,
   MealSlot,
+  QuestionBankItem,
   TaskLocation,
   TaskPriority,
   TimeCategory,
@@ -524,7 +525,11 @@ export const App: React.FC = () => {
     );
     return [
       `- Today: ${classStatus.statusHeadline} (${classStatus.statusSubtext})`,
-      `- Attendance (Manual): ${attendanceSummary.overallPercent.toFixed(1)}%`,
+      `- Attendance: ${attendanceSummary.overallPercent.toFixed(1)}%${
+        attendanceSummary.usesAutoCalculation
+          ? ` (${attendanceSummary.attended}/${attendanceSummary.total} hrs, ${attendanceSummary.missedHours}h missed)`
+          : ' (Manual)'
+      }`,
       `- Next Exam: ${nextExam ? `${nextExam.exam.examType} ${nextExam.subject?.shortName ?? nextExam.exam.customSubjectName ?? ''} in ${formatDurationHms(nextExam.remainingSeconds)}` : 'None'}`,
       `- Pending To-Dos: ${data.todos.filter((t) => !t.isCompleted).length} (Active zone: ${data.activeLocation})`,
       `- Wallet Balance: ${formatRupees(expSummary.availableBalance)} (Spent this month: ${formatRupees(expSummary.monthSpent)})`,
@@ -1286,6 +1291,95 @@ export const App: React.FC = () => {
                   expenseEntries: (d.expenseEntries ?? []).filter((e) => e.id !== id),
                 }))
               }
+              onToggleQuestionBankItem={(id: string) =>
+                updateData((d) => {
+                  const nowMs = Date.now();
+                  return {
+                    ...d,
+                    questionBankItems: (d.questionBankItems ?? []).map((q) =>
+                      q.id === id
+                        ? { ...q, isCompleted: !q.isCompleted, updatedAtEpochMillis: nowMs }
+                        : q
+                    ),
+                  };
+                })
+              }
+              onSaveQuestionBankItem={(
+                existingId,
+                subjectId,
+                unitNumber,
+                marks,
+                question,
+                btLevel,
+                notes
+              ) =>
+                updateData((d) => {
+                  const nowMs = Date.now();
+                  const list = d.questionBankItems ?? [];
+                  if (existingId) {
+                    return {
+                      ...d,
+                      questionBankItems: list.map((q) =>
+                        q.id === existingId
+                          ? {
+                              ...q,
+                              subjectId,
+                              unitNumber,
+                              marks,
+                              question,
+                              btLevel,
+                              notes,
+                              updatedAtEpochMillis: nowMs,
+                            }
+                          : q
+                      ),
+                    };
+                  }
+                  const newItem: QuestionBankItem = {
+                    id: `qb_man_${nowMs}_${Math.random().toString(36).slice(2, 6)}`,
+                    subjectId,
+                    unitNumber,
+                    marks,
+                    question,
+                    btLevel,
+                    isCompleted: false,
+                    notes,
+                    createdAtEpochMillis: nowMs,
+                    updatedAtEpochMillis: nowMs,
+                  };
+                  return { ...d, questionBankItems: [...list, newItem] };
+                })
+              }
+              onBulkAddQuestionBankItems={(newItems: QuestionBankItem[]) =>
+                updateData((d) => ({
+                  ...d,
+                  questionBankItems: [...(d.questionBankItems ?? []), ...newItems],
+                }))
+              }
+              onDeleteQuestionBankItem={(id: string) =>
+                updateData((d) => ({
+                  ...d,
+                  questionBankItems: (d.questionBankItems ?? []).filter((q) => q.id !== id),
+                }))
+              }
+              onRestoreDefaultQuestionBank={(defaults: QuestionBankItem[]) => {
+                let addedCount = 0;
+                updateData((d) => {
+                  const existingIds = new Set((d.questionBankItems ?? []).map((q) => q.id));
+                  const missing = defaults.filter((q) => !existingIds.has(q.id));
+                  addedCount = missing.length;
+                  if (missing.length === 0) return d;
+                  return {
+                    ...d,
+                    questionBankItems: [...(d.questionBankItems ?? []), ...missing],
+                  };
+                });
+                setToast(
+                  addedCount > 0
+                    ? `Restored ${addedCount} missing default questions.`
+                    : 'All default questions are already present.'
+                );
+              }}
               onToggleWorkoutExercise={(exerciseId) =>
                 updateData((d) => {
                   const nextExercises = d.workoutExercises.map((ex) =>
