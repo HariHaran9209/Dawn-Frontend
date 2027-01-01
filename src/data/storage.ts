@@ -145,8 +145,16 @@ function migrateLoadedState(parsed: Partial<FollowUpAppData> & { classmates?: un
         ...(parsed.locationTimeWindows ?? {}),
       },
       currentWidgetActivity: parsed.currentWidgetActivity ?? seed.currentWidgetActivity,
+      widgetActivityStartedAtEpochMillis: parsed.widgetActivityStartedAtEpochMillis ?? null,
+      autoLogScheduleEnabled: parsed.autoLogScheduleEnabled ?? true,
+      dailyGoalCalories: Number(parsed.dailyGoalCalories) || 2100,
+      dailyGoalProtein: Number(parsed.dailyGoalProtein) || 75,
       backendUrl: parsed.backendUrl ?? seed.backendUrl,
-      activeTimer: { ...seed.activeTimer, ...(parsed.activeTimer ?? {}) },
+      activeTimer: {
+        ...seed.activeTimer,
+        ...(parsed.activeTimer ?? {}),
+        targetSeconds: Number(parsed.activeTimer?.targetSeconds) || 0,
+      },
     },
     todayIso
   );
@@ -218,6 +226,10 @@ const SYNC_TRACKED_SECTIONS = [
   'config',
   'activeTimer',
   'currentWidgetActivity',
+  'widgetActivityStartedAtEpochMillis',
+  'autoLogScheduleEnabled',
+  'dailyGoalCalories',
+  'dailyGoalProtein',
   'activeLocation',
   'locationTimeWindows',
 ] as const;
@@ -328,7 +340,9 @@ export function applyCloudStateSnapshot(
       key === 'laptopSyncEndpoint' ||
       key === 'appSecret' ||
       key === 'lastSyncedLabel' ||
-      key === 'gpsAutoTrackingEnabled'
+      key === 'gpsAutoTrackingEnabled' ||
+      key === 'privateVault' ||
+      key === 'vaultData'
     ) {
       continue;
     }
@@ -734,6 +748,48 @@ export interface CoachChatMessage {
   text: string;
 }
 
+export async function fetchCoachMessages(
+  backendUrl: string,
+  appSecret: string
+): Promise<CoachChatMessage[]> {
+  const base = resolveBackendBaseUrl(backendUrl);
+  if (!base || !appSecret.trim()) return [];
+  try {
+    const res = await fetch(`${base}/messages`, {
+      headers: { 'x-app-secret': appSecret.trim() },
+    });
+    if (!res.ok) return [];
+    const body = (await res.json()) as {
+      messages?: Array<{ role?: string; text?: string; createdAt?: string }>;
+    };
+    return (body.messages ?? [])
+      .filter((m) => typeof m.text === 'string' && m.text.trim().length > 0)
+      .map((m, idx) => ({
+        id: `srv_${idx}_${m.createdAt ?? ''}`,
+        role: m.role === 'model' ? 'assistant' : 'user',
+        text: m.text ?? '',
+      }));
+  } catch {
+    return [];
+  }
+}
+
+export async function clearCoachMessages(
+  backendUrl: string,
+  appSecret: string
+): Promise<void> {
+  const base = resolveBackendBaseUrl(backendUrl);
+  if (!base || !appSecret.trim()) return;
+  try {
+    await fetch(`${base}/messages`, {
+      method: 'DELETE',
+      headers: { 'x-app-secret': appSecret.trim() },
+    });
+  } catch {
+    // ignore network failure
+  }
+}
+
 export async function sendCoachMessage(
   backendUrl: string,
   appSecret: string,
@@ -749,7 +805,7 @@ export async function sendCoachMessage(
           'content-type': 'application/json',
           'x-app-secret': appSecret.trim(),
         },
-        body: JSON.stringify({ message: text }),
+        body: JSON.stringify({ message: text, contextSummary }),
       });
       if (res.ok) {
         const body = (await res.json()) as { reply?: string };
@@ -765,14 +821,14 @@ export async function sendCoachMessage(
   return {
     viaBackend: false,
     reply: [
-      `Coach check-in (offline mode — add Cloud Backend URL + Secret in Settings to use live Gemini):`,
+      `Offline Discipline Coach (using live local status):`,
       ``,
-      `Current status:`,
       contextSummary,
       ``,
-      `1. Clear pending tasks tagged for your active location zone first.`,
-      `2. Review upcoming exam gap coaching/prep days in Timetable → Exams.`,
-      `3. Log your current study or coding session in Hub → Time Log.`,
+      `Do this 1 step right now:`,
+      `1. Hit "Start 5m Spark" on Today for your top Next Move — do not open other tabs for 5 minutes.`,
+      `2. Finish any remaining Daily Habits before sleeping.`,
+      `3. Switch your activity chip whenever you move between Study / Coding / Break / Sleep so hours track automatically.`,
     ].join('\n'),
   };
 }

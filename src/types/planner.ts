@@ -167,6 +167,7 @@ export interface ActiveTimerState {
   isRunning: boolean;
   accumulatedSeconds: number;
   startedAtEpochMillis: number | null;
+  targetSeconds?: number;
 }
 
 export interface SyllabusTopic {
@@ -384,6 +385,10 @@ export interface FollowUpAppData {
   timeLogs: TimeLogEntry[];
   activeTimer: ActiveTimerState;
   currentWidgetActivity: TimeCategory;
+  widgetActivityStartedAtEpochMillis?: number | null;
+  autoLogScheduleEnabled?: boolean;
+  dailyGoalCalories?: number;
+  dailyGoalProtein?: number;
   syllabi: SubjectSyllabus[];
   sharedNotes: SharedNote[];
   journalEntries: JournalEntry[];

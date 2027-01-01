@@ -5,6 +5,7 @@ import {
   Clock,
   LayoutDashboard,
   RotateCcw,
+  Search,
   Settings,
   Sparkles,
   Users,
@@ -19,6 +20,12 @@ import {
   resolveUpcomingRotation,
 } from './domain/dayOrderEngine';
 import { computeExpenseSummary, ensureMonthlyDadAllowance, formatRupees } from './domain/expenseEngine';
+import {
+  autoLogCompletedScheduleBlocks,
+  computeExamPrepPlans,
+  computeMomentumSummary,
+  switchWidgetActivityAndLog,
+} from './domain/productivityEngine';
 import {
   evaluateSmartLocation,
   getCurrentBrowserPosition,
@@ -65,6 +72,8 @@ import { HubSubTab, HubTab, SyllabusTrackerMode } from './components/HubTab';
 import { ContactsTab } from './components/ClassmatesTab';
 import { CoachModal } from './components/CoachModal';
 import { SettingsModal } from './components/SettingsModal';
+import { GlobalSearchModal } from './components/GlobalSearchModal';
+import { PrivateVaultModal } from './components/PrivateVaultModal';
 
 type AppTab = 'TODAY' | 'TIMETABLE' | 'ATTENDANCE' | 'HUB' | 'CONTACTS';
 
@@ -78,7 +87,26 @@ export const App: React.FC = () => {
   const [toast, setToast] = useState<string | null>(null);
   const [coachOpen, setCoachOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [vaultOpen, setVaultOpen] = useState(false);
   const [coachPrefill, setCoachPrefill] = useState<string | null>(null);
+  const secretTapCountRef = useRef(0);
+  const secretTapTimerRef = useRef<number | null>(null);
+
+  const handleSecretBrandTap = () => {
+    secretTapCountRef.current += 1;
+    if (secretTapTimerRef.current !== null) {
+      window.clearTimeout(secretTapTimerRef.current);
+    }
+    if (secretTapCountRef.current >= 5) {
+      secretTapCountRef.current = 0;
+      setVaultOpen(true);
+      return;
+    }
+    secretTapTimerRef.current = window.setTimeout(() => {
+      secretTapCountRef.current = 0;
+    }, 2500);
+  };
   const [lastGpsCoords, setLastGpsCoords] = useState<{
     latitude: number;
     longitude: number;
@@ -178,6 +206,24 @@ export const App: React.FC = () => {
     const id = window.setInterval(() => setNowTick(new Date()), 1000);
     return () => window.clearInterval(id);
   }, []);
+
+  useEffect(() => {
+    const syncAutoSchedule = () => {
+      setData((prev) => {
+        const next = autoLogCompletedScheduleBlocks(prev, new Date());
+        if (next === prev) return prev;
+        recordLocalChangesForSync(prev, next);
+        localRevisionRef.current += 1;
+        dataRef.current = next;
+        saveAppData(next);
+        scheduleDebouncedCloudSync();
+        return next;
+      });
+    };
+    syncAutoSchedule();
+    const id = window.setInterval(syncAutoSchedule, 60_000);
+    return () => window.clearInterval(id);
+  }, [scheduleDebouncedCloudSync]);
 
   useEffect(() => {
     if (!toast) return undefined;
@@ -306,11 +352,37 @@ export const App: React.FC = () => {
 
   const handleSelectWidgetActivity = (activity: TimeCategory) => {
     const meta = WIDGET_ACTIVITIES.find((a) => a.value === activity);
+    let loggedSummary = '';
+    updateData((d) => {
+      const res = switchWidgetActivityAndLog(d, activity, Date.now());
+      if (res.loggedMinutes > 0 && res.loggedCategory) {
+        loggedSummary = ` (auto-logged ${res.loggedMinutes}m ${res.loggedCategory})`;
+      }
+      return res.data;
+    });
+    setToast(`Activity set to ${meta?.label ?? activity}${loggedSummary}.`);
+  };
+
+  const handleStartFiveMinSpark = (
+    title: string,
+    category: TimeCategory,
+    subjectId: string | null
+  ) => {
     updateData((d) => ({
       ...d,
-      currentWidgetActivity: activity,
+      activeTimer: {
+        category,
+        label: `5m Spark: ${title}`,
+        subjectId,
+        isRunning: true,
+        accumulatedSeconds: 0,
+        startedAtEpochMillis: Date.now(),
+        targetSeconds: 300,
+      },
     }));
-    setToast(`Activity set to ${meta?.label ?? activity}.`);
+    setTab('HUB');
+    setHubSubTab('TIME');
+    setToast(`5m Spark started: ${title}`);
   };
 
   const handleToggleGps = (enabled: boolean) => {
@@ -523,14 +595,23 @@ export const App: React.FC = () => {
       realTodayIso.slice(0, 7),
       realTodayIso
     );
+    const momentum = computeMomentumSummary(data, realTodayIso);
+    const examPlans = computeExamPrepPlans(data, nowTick);
+    const topExamLine =
+      examPlans.length > 0
+        ? `${examPlans[0].subjectShortName} in ${examPlans[0].daysLeft}d (${examPlans[0].readinessPercent}% ready, ${examPlans[0].pendingTopicsCount} syllabus topics & ${examPlans[0].pendingQuestionsCount} Q-Bank left)`
+        : nextExam
+          ? `${nextExam.exam.examType} in ${formatDurationHms(nextExam.remainingSeconds)}`
+          : 'None';
     return [
       `- Today: ${classStatus.statusHeadline} (${classStatus.statusSubtext})`,
+      `- Momentum: ${momentum.score}% (${momentum.streakDays}d streak, Habits ${momentum.habitsDone}/${momentum.habitsTotal}, Focus ${momentum.focusMinutesToday}m today)`,
       `- Attendance: ${attendanceSummary.overallPercent.toFixed(1)}%${
         attendanceSummary.usesAutoCalculation
           ? ` (${attendanceSummary.attended}/${attendanceSummary.total} hrs, ${attendanceSummary.missedHours}h missed)`
           : ' (Manual)'
       }`,
-      `- Next Exam: ${nextExam ? `${nextExam.exam.examType} ${nextExam.subject?.shortName ?? nextExam.exam.customSubjectName ?? ''} in ${formatDurationHms(nextExam.remainingSeconds)}` : 'None'}`,
+      `- Next Exam Readiness: ${topExamLine}`,
       `- Pending To-Dos: ${data.todos.filter((t) => !t.isCompleted).length} (Active zone: ${data.activeLocation})`,
       `- Wallet Balance: ${formatRupees(expSummary.availableBalance)} (Spent this month: ${formatRupees(expSummary.monthSpent)})`,
     ].join('\n');
@@ -563,7 +644,13 @@ export const App: React.FC = () => {
       {/* Desktop Sidebar + Docked Widget */}
       <aside className="sidebar">
         <div className="brand-row">
-          <h1 className="brand-title">Dawn</h1>
+          <h1
+            className="brand-title"
+            style={{ cursor: 'default', userSelect: 'none' }}
+            onClick={handleSecretBrandTap}
+          >
+            Dawn
+          </h1>
           <span className="pill pill-primary">{dayBadgeText}</span>
         </div>
 
@@ -685,7 +772,10 @@ export const App: React.FC = () => {
       <div className="main-area">
         <header className="topbar">
           <div className="topbar-left">
-            <strong style={{ fontSize: '1.05rem', letterSpacing: '-0.01em' }}>
+            <strong
+              style={{ fontSize: '1.05rem', letterSpacing: '-0.01em', userSelect: 'none' }}
+              onClick={handleSecretBrandTap}
+            >
               {navItems.find((n) => n.id === tab)?.label}
             </strong>
             <span className="pill">{dayBadgeText}</span>
@@ -706,6 +796,14 @@ export const App: React.FC = () => {
             )}
           </div>
           <div className="topbar-right">
+            <button
+              type="button"
+              className="btn"
+              onClick={() => setSearchOpen(true)}
+              title="Search Everything"
+            >
+              <Search size={15} /> Search
+            </button>
             <button
               type="button"
               className="btn"
@@ -809,10 +907,16 @@ export const App: React.FC = () => {
                 setTab('HUB');
                 setHubSubTab('SYLLABUS');
               }}
+              onGoQuestionBank={() => {
+                setTab('HUB');
+                setHubSubTab('QUESTION_BANK');
+              }}
               onGoTimeLog={() => {
                 setTab('HUB');
                 setHubSubTab('TIME');
               }}
+              onStartFiveMinSpark={handleStartFiveMinSpark}
+              onOpenGlobalSearch={() => setSearchOpen(true)}
               onOpenCoachWithSummary={() => {
                 setCoachPrefill(
                   `Hold me accountable based on my current status:\n${buildCoachSummary()}\nGive me 3 direct action items for today.`
@@ -1825,6 +1929,45 @@ export const App: React.FC = () => {
         contextSummary={buildCoachSummary()}
         prefillPrompt={coachPrefill}
         onConsumePrefill={() => setCoachPrefill(null)}
+        onAddSuggestedTodo={(title) => {
+          updateData((d) => ({
+            ...d,
+            todos: [
+              {
+                id: `td_${Date.now()}`,
+                title,
+                details: 'Added from Discipline Coach',
+                location: d.activeLocation,
+                category: 'ACADEMIC',
+                priority: 'HIGH',
+                subjectId: null,
+                isCompleted: false,
+                createdAtMillis: Date.now(),
+              },
+              ...d.todos,
+            ],
+          }));
+          setToast(`Added To-Do: ${title}`);
+        }}
+      />
+
+      <GlobalSearchModal
+        isOpen={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        data={data}
+        onNavigateHit={(hit) => {
+          setTab(hit.targetTab);
+          if (hit.targetTab === 'HUB' && hit.targetHubSubTab) {
+            setHubSubTab(hit.targetHubSubTab);
+          }
+        }}
+      />
+
+      <PrivateVaultModal
+        isOpen={vaultOpen}
+        onClose={() => setVaultOpen(false)}
+        backendUrl={data.backendUrl}
+        appSecret={data.appSecret}
       />
 
       {toast && (

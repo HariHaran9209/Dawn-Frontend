@@ -6,11 +6,16 @@ import {
   CheckCircle2,
   Circle,
   Compass,
+  Flame,
   Home,
   MapPin,
   PauseCircle,
+  Play,
   School,
+  Search,
   Sparkles,
+  TrendingUp,
+  Zap,
 } from 'lucide-react';
 import {
   AttendanceSummary,
@@ -23,6 +28,12 @@ import {
   getShortWeekday,
 } from '../domain/dayOrderEngine';
 import { computeExpenseSummary, formatRupees } from '../domain/expenseEngine';
+import {
+  computeExamPrepPlans,
+  computeMomentumSummary,
+  computeWeeklyInsights,
+  resolveNextBestAction,
+} from '../domain/productivityEngine';
 import {
   CALENDAR_EVENT_CATEGORIES,
   EXAM_TYPE_LABELS,
@@ -60,8 +71,11 @@ interface TodayTabProps {
   onGoCalendar: () => void;
   onGoExams: () => void;
   onGoSyllabus: () => void;
+  onGoQuestionBank: () => void;
   onGoTimeLog: () => void;
   onOpenCoachWithSummary: () => void;
+  onStartFiveMinSpark: (title: string, category: TimeCategory, subjectId: string | null) => void;
+  onOpenGlobalSearch: () => void;
 }
 
 export const TodayTab: React.FC<TodayTabProps> = ({
@@ -91,8 +105,11 @@ export const TodayTab: React.FC<TodayTabProps> = ({
   onGoCalendar,
   onGoExams,
   onGoSyllabus,
+  onGoQuestionBank,
   onGoTimeLog,
   onOpenCoachWithSummary,
+  onStartFiveMinSpark,
+  onOpenGlobalSearch,
 }) => {
   const todayIso = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-${String(new Date().getDate()).padStart(2, '0')}`;
   const effectiveIso = `${effectiveNow.getFullYear()}-${String(effectiveNow.getMonth() + 1).padStart(2, '0')}-${String(effectiveNow.getDate()).padStart(2, '0')}`;
@@ -150,6 +167,11 @@ export const TodayTab: React.FC<TodayTabProps> = ({
     .filter((n) => n.hasReminder && n.dateIso >= todayIso && diffDaysIso(todayIso, n.dateIso) <= 14)
     .slice()
     .sort((a, b) => a.dateIso.localeCompare(b.dateIso));
+
+  const nextBestAction = resolveNextBestAction(data, classStatus, effectiveNow);
+  const momentum = computeMomentumSummary(data, todayIso);
+  const weekly = computeWeeklyInsights(data, todayIso);
+  const examPlans = computeExamPrepPlans(data, effectiveNow);
 
   const { todaySchedule, currentClass, nextClass } = classStatus;
   const activeWidgetMeta =
@@ -299,6 +321,169 @@ export const TodayTab: React.FC<TodayTabProps> = ({
           )}
         </div>
       </div>
+
+      {/* Anti-Procrastination Next Best Move + Quick Capture Strip */}
+      <div className="grid-2">
+        <div
+          className="card card-variant"
+          style={{
+            borderColor: 'rgba(255, 255, 255, 0.24)',
+          }}
+        >
+          <div className="section-header" style={{ alignItems: 'center' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <Zap size={16} />
+              <span style={{ fontSize: '0.75rem', fontWeight: 700, letterSpacing: '0.06em' }}>
+                NEXT BEST MOVE • {nextBestAction.badge}
+              </span>
+            </div>
+            <span className="pill pill-mint">
+              <Flame size={12} /> {momentum.streakDays}d streak • {momentum.score}%
+            </span>
+          </div>
+          <div style={{ fontSize: '1.05rem', fontWeight: 700 }}>{nextBestAction.title}</div>
+          <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+            {nextBestAction.subtitle}
+          </div>
+          <div className="chip-row" style={{ marginTop: 4 }}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() =>
+                onStartFiveMinSpark(
+                  nextBestAction.sparkTitle,
+                  nextBestAction.sparkCategory,
+                  nextBestAction.sparkSubjectId
+                )
+              }
+            >
+              <Play size={14} /> Start 5m Spark
+            </button>
+            {nextBestAction.todoId && (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => onToggleTodo(nextBestAction.todoId!)}
+              >
+                Mark Done ✓
+              </button>
+            )}
+            {nextBestAction.habitId && (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => onToggleDailyHabit(nextBestAction.habitId!)}
+              >
+                Check Habit ✓
+              </button>
+            )}
+            {nextBestAction.examSubjectId && (
+              <button type="button" className="btn" onClick={onGoQuestionBank}>
+                Open Q-Bank →
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Momentum & 7-Day Auto Insights */}
+        <div className="card">
+          <div className="section-header" style={{ alignItems: 'center' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <TrendingUp size={16} />
+              <h3 className="section-title">7-Day Autopilot Insights</h3>
+            </div>
+            <span className="pill">{momentum.label}</span>
+          </div>
+          <div className="grid-2" style={{ gap: 8 }}>
+            <div style={{ padding: 10, borderRadius: 12, background: 'var(--surface-variant)' }}>
+              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Avg Sleep / Night</div>
+              <div style={{ fontWeight: 700, fontSize: '0.96rem' }}>
+                {weekly.avgSleepMinutesPerNight > 0
+                  ? formatMinutesReadable(weekly.avgSleepMinutesPerNight)
+                  : 'Tap Sleep chip'}
+              </div>
+            </div>
+            <div style={{ padding: 10, borderRadius: 12, background: 'var(--surface-variant)' }}>
+              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Avg Focus / Day</div>
+              <div style={{ fontWeight: 700, fontSize: '0.96rem' }}>
+                {formatMinutesReadable(weekly.avgFocusMinutesPerDay)}
+              </div>
+            </div>
+            <div style={{ padding: 10, borderRadius: 12, background: 'var(--surface-variant)' }}>
+              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Safe Daily Budget</div>
+              <div style={{ fontWeight: 700, fontSize: '0.96rem' }}>
+                {formatRupees(weekly.safeDailySpendRupees)}/day
+              </div>
+            </div>
+            <div style={{ padding: 10, borderRadius: 12, background: 'var(--surface-variant)' }}>
+              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Workouts &amp; Clean Food</div>
+              <div style={{ fontWeight: 700, fontSize: '0.96rem' }}>
+                {weekly.workoutDaysLast7}/7d • {weekly.healthyFoodPercent}%
+              </div>
+            </div>
+          </div>
+          <div className="chip-row" style={{ marginTop: 4 }}>
+            <button type="button" className="btn" onClick={onOpenExpenses}>
+              -₹ Quick Spend
+            </button>
+            <button type="button" className="btn" onClick={onOpenFood}>
+              + Meal
+            </button>
+            <button type="button" className="btn" onClick={onOpenGlobalSearch}>
+              <Search size={14} /> Search All
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Exam Readiness Linked View */}
+      {examPlans.length > 0 && (
+        <div className="card">
+          <div className="section-header">
+            <div>
+              <h3 className="section-title">Exam Readiness Radar</h3>
+              <p className="section-subtitle">
+                Combines Personal Syllabus &amp; Question Bank completion per upcoming exam
+              </p>
+            </div>
+            <button type="button" className="btn btn-ghost" onClick={onGoExams}>
+              Exams →
+            </button>
+          </div>
+          <div className="grid-2">
+            {examPlans.slice(0, 4).map((plan) => (
+              <div
+                key={plan.examId}
+                style={{
+                  padding: 12,
+                  borderRadius: 14,
+                  background: 'var(--surface-variant)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <strong>{plan.subjectShortName}</strong>
+                  <span className="pill">
+                    {plan.daysLeft === 0 ? 'Today' : `${plan.daysLeft}d left`} • {plan.readinessPercent}% ready
+                  </span>
+                </div>
+                <div className="progress-track">
+                  <div
+                    className="progress-fill"
+                    style={{ width: `${plan.readinessPercent}%`, background: '#ffffff' }}
+                  />
+                </div>
+                <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                  Syllabus {plan.syllabusPercent}% ({plan.pendingTopicsCount} left) • Q-Bank{' '}
+                  {plan.qBankPercent}% ({plan.pendingQuestionsCount} left)
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Personal Calendar Reminders Banner */}
       {upcomingCalendarReminders.length > 0 && (

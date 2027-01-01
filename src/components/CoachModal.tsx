@@ -1,6 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Send, X } from 'lucide-react';
-import { CoachChatMessage, sendCoachMessage } from '../data/storage';
+import { Plus, Send, X } from 'lucide-react';
+import {
+  CoachChatMessage,
+  clearCoachMessages,
+  fetchCoachMessages,
+  sendCoachMessage,
+} from '../data/storage';
 
 interface CoachModalProps {
   isOpen: boolean;
@@ -10,7 +15,14 @@ interface CoachModalProps {
   contextSummary: string;
   prefillPrompt: string | null;
   onConsumePrefill: () => void;
+  onAddSuggestedTodo?: (title: string) => void;
 }
+
+const COACH_QUICK_PROMPTS = [
+  'I am procrastinating right now — give me one 5-minute action to start.',
+  'Build my exam revision plan for today from my weakest subjects.',
+  'Audit my sleep, focus, spending, and habits today.',
+];
 
 export const CoachModal: React.FC<CoachModalProps> = ({
   isOpen,
@@ -20,6 +32,7 @@ export const CoachModal: React.FC<CoachModalProps> = ({
   contextSummary,
   prefillPrompt,
   onConsumePrefill,
+  onAddSuggestedTodo,
 }) => {
   const [messages, setMessages] = useState<CoachChatMessage[]>([]);
   const [input, setInput] = useState('');
@@ -49,6 +62,19 @@ export const CoachModal: React.FC<CoachModalProps> = ({
   };
 
   useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    void fetchCoachMessages(backendUrl, appSecret).then((loaded) => {
+      if (active && loaded.length > 0) {
+        setMessages((prev) => (prev.length === 0 ? loaded : prev));
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [isOpen, backendUrl, appSecret]);
+
+  useEffect(() => {
     if (isOpen && prefillPrompt) {
       onConsumePrefill();
       void handleSend(prefillPrompt);
@@ -69,17 +95,38 @@ export const CoachModal: React.FC<CoachModalProps> = ({
           <div>
             <h3 className="section-title">Discipline Coach</h3>
             <p className="section-subtitle">
-              Direct accountability powered by your live planner metrics
+              Live context synced • persistent history when connected to backend
             </p>
           </div>
           <div className="chip-row">
-            <button type="button" className="btn" onClick={() => setMessages([])}>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                setMessages([]);
+                void clearCoachMessages(backendUrl, appSecret);
+              }}
+            >
               Clear
             </button>
             <button type="button" className="btn btn-ghost" onClick={onClose}>
               <X size={18} />
             </button>
           </div>
+        </div>
+
+        <div className="chip-row">
+          {COACH_QUICK_PROMPTS.map((qp) => (
+            <button
+              key={qp}
+              type="button"
+              className="chip"
+              style={{ fontSize: '0.74rem' }}
+              onClick={() => void handleSend(qp)}
+            >
+              {qp.split('—')[0].trim()}
+            </button>
+          ))}
         </div>
 
         <div
@@ -94,7 +141,7 @@ export const CoachModal: React.FC<CoachModalProps> = ({
         >
           {messages.length === 0 ? (
             <div style={{ margin: 'auto', color: 'var(--text-muted)', textAlign: 'center' }}>
-              Ask anything or trigger a daily check-in from the Today tab.
+              Ask anything or tap a quick prompt above — Dawn sends your live schedule, backlog &amp; exam readiness automatically.
             </div>
           ) : (
             messages.map((m) => (
@@ -110,9 +157,28 @@ export const CoachModal: React.FC<CoachModalProps> = ({
                   whiteSpace: 'pre-wrap',
                   fontSize: '0.9rem',
                   lineHeight: 1.45,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
                 }}
               >
-                {m.text}
+                <span>{m.text}</span>
+                {m.role === 'assistant' && onAddSuggestedTodo && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    style={{ alignSelf: 'flex-start', padding: '3px 8px', fontSize: '0.72rem' }}
+                    onClick={() => {
+                      const firstLine = m.text
+                        .split('\n')
+                        .map((l) => l.replace(/^[-*\d.)\s]+/, '').trim())
+                        .find((l) => l.length > 6);
+                      if (firstLine) onAddSuggestedTodo(firstLine.slice(0, 100));
+                    }}
+                  >
+                    <Plus size={12} /> Turn 1st action into To-Do
+                  </button>
+                )}
               </div>
             ))
           )}

@@ -437,6 +437,55 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               />
               Include Saturdays in Day-th Order rotations (enabled by default)
             </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.88rem' }}>
+              <input
+                type="checkbox"
+                checked={data.autoLogScheduleEnabled !== false}
+                onChange={(e) =>
+                  onUpdateData((d) => ({
+                    ...d,
+                    autoLogScheduleEnabled: e.target.checked,
+                  }))
+                }
+              />
+              Auto-log completed Classes &amp; Bus Commute into Time Log on active days
+            </label>
+            <div className="grid-2">
+              <div>
+                <label style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                  Daily Calorie Goal (kcal)
+                </label>
+                <input
+                  type="number"
+                  min="800"
+                  className="input"
+                  value={data.dailyGoalCalories ?? 2100}
+                  onChange={(e) =>
+                    onUpdateData((d) => ({
+                      ...d,
+                      dailyGoalCalories: Math.max(800, Number(e.target.value) || 2100),
+                    }))
+                  }
+                />
+              </div>
+              <div>
+                <label style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                  Daily Protein Goal (g)
+                </label>
+                <input
+                  type="number"
+                  min="20"
+                  className="input"
+                  value={data.dailyGoalProtein ?? 75}
+                  onChange={(e) =>
+                    onUpdateData((d) => ({
+                      ...d,
+                      dailyGoalProtein: Math.max(20, Number(e.target.value) || 75),
+                    }))
+                  }
+                />
+              </div>
+            </div>
           </div>
         )}
 
