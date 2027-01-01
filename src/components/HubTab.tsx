@@ -694,7 +694,7 @@ export const HubTab: React.FC<HubTabProps> = ({
                       {isDone ? (
                         <CheckCircle2 size={18} color="var(--text-muted)" />
                       ) : (
-                        <Circle size={18} color="#ffffff" />
+                        <Circle size={18} color="var(--accent)" />
                       )}
                       <div>
                         <div
@@ -892,9 +892,11 @@ export const HubTab: React.FC<HubTabProps> = ({
               </div>
               <div
                 style={{
-                  fontSize: '2.5rem',
-                  fontWeight: 800,
-                  color: '#ffffff',
+                  fontSize: '2.4rem',
+                  fontWeight: 600,
+                  fontFamily: 'var(--font-mono)',
+                  fontVariantNumeric: 'tabular-nums',
+                  color: 'var(--text)',
                 }}
               >
                 {formatDurationHms(activeTimerElapsedSeconds)}
@@ -960,7 +962,7 @@ export const HubTab: React.FC<HubTabProps> = ({
                     <div className="progress-track">
                       <div
                         className="progress-fill"
-                        style={{ width: `${pct}%`, background: '#ffffff' }}
+                        style={{ width: `${pct}%`, background: 'var(--accent)' }}
                       />
                     </div>
                   </div>
@@ -991,7 +993,7 @@ export const HubTab: React.FC<HubTabProps> = ({
                       {entry.dateIso} • {meta.label}
                     </div>
                   </div>
-                  <span style={{ fontWeight: 700, color: '#ffffff' }}>
+                  <span style={{ fontWeight: 600, fontFamily: 'var(--font-mono)', color: 'var(--text)' }}>
                     {formatMinutesReadable(entry.durationMinutes)}
                   </span>
                 </div>
@@ -1085,7 +1087,7 @@ export const HubTab: React.FC<HubTabProps> = ({
                     className="progress-fill"
                     style={{
                       width: `${pct}%`,
-                      background: '#ffffff',
+                      background: 'var(--accent)',
                     }}
                   />
                 </div>
@@ -1112,7 +1114,8 @@ export const HubTab: React.FC<HubTabProps> = ({
                             key={unit.id}
                             style={{
                               background: 'var(--surface-variant)',
-                              borderRadius: 14,
+                              border: '1px solid var(--outline)',
+                              borderRadius: 'var(--radius-sm)',
                               padding: 12,
                               display: 'flex',
                               flexDirection: 'column',
@@ -1165,9 +1168,10 @@ export const HubTab: React.FC<HubTabProps> = ({
                                       gap: 10,
                                       cursor: 'pointer',
                                       fontSize: '0.86rem',
-                                      padding: '4px 6px',
-                                      borderRadius: 8,
-                                      background: 'rgba(15, 17, 21, 0.35)',
+                                      padding: '6px 8px',
+                                      borderRadius: 'var(--radius-xs)',
+                                      background: 'var(--surface)',
+                                      border: '1px solid var(--outline)',
                                     }}
                                   >
                                     <input
@@ -1307,7 +1311,7 @@ export const HubTab: React.FC<HubTabProps> = ({
                   key={note.id}
                   className="card"
                   style={{
-                    borderColor: note.isPinned ? 'rgba(255, 255, 255, 0.32)' : 'var(--outline)',
+                    borderColor: note.isPinned ? 'var(--accent)' : 'var(--outline)',
                   }}
                 >
                   <div className="section-header">

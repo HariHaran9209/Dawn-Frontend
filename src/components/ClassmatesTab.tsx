@@ -123,15 +123,17 @@ export const ContactsTab: React.FC<ContactsTabProps> = ({
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                     <div
                       style={{
-                        width: 44,
-                        height: 44,
-                        borderRadius: 999,
-                        background: 'var(--primary-container)',
-                        color: 'var(--on-primary-container)',
+                        width: 40,
+                        height: 40,
+                        borderRadius: 'var(--radius-sm)',
+                        background: 'var(--accent-dim)',
+                        color: 'var(--accent)',
+                        border: '1px solid var(--accent-border)',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        fontWeight: 700,
+                        fontWeight: 600,
+                        fontFamily: 'var(--font-mono)',
                         flexShrink: 0,
                       }}
                     >

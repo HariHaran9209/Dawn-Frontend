@@ -67,7 +67,7 @@ export const WorkoutsPanel: React.FC<WorkoutsPanelProps> = ({
         </div>
 
         <div className="progress-track">
-          <div className="progress-fill" style={{ width: `${pct}%`, background: '#ffffff' }} />
+          <div className="progress-fill" style={{ width: `${pct}%`, background: 'var(--accent)' }} />
         </div>
 
         <div className="chip-row">
@@ -157,19 +157,19 @@ export const WorkoutsPanel: React.FC<WorkoutsPanelProps> = ({
                 {isDone ? (
                   <CheckCircle2 size={20} color="var(--text-muted)" />
                 ) : (
-                  <Circle size={20} color="#ffffff" />
+                  <Circle size={20} color="var(--accent)" />
                 )}
                 <div>
                   <div
                     style={{
-                      fontWeight: 700,
+                      fontWeight: 600,
                       textDecoration: isDone ? 'line-through' : 'none',
                       color: isDone ? 'var(--text-muted)' : 'var(--text)',
                     }}
                   >
                     {ex.name}
                   </div>
-                  <div style={{ fontSize: '0.84rem', color: '#ffffff', opacity: 0.88 }}>
+                  <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
                     {ex.targetSpec}
                   </div>
                   {ex.notes && (

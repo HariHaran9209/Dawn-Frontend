@@ -232,18 +232,18 @@ export const PrivateVaultModal: React.FC<PrivateVaultModalProps> = ({
               <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 700 }}>
                 CURRENT CLEAN STREAK
               </div>
-              <div style={{ fontSize: '1.9rem', fontWeight: 800, letterSpacing: '-0.02em' }}>
+              <div style={{ fontSize: '1.9rem', fontWeight: 600, fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', letterSpacing: '-0.02em' }}>
                 {insights ? formatCleanStreak(insights.currentCleanSeconds) : '0d 0h'}
               </div>
               <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
                 <span>
-                  Best: <strong style={{ color: '#fff' }}>{insights ? formatCleanStreak(insights.longestSeconds) : '0d'}</strong>
+                  Best: <strong style={{ color: 'var(--text)' }}>{insights ? formatCleanStreak(insights.longestSeconds) : '0d'}</strong>
                 </span>
                 <span>
-                  Urges Defeated: <strong style={{ color: '#fff' }}>{vaultData.urgesResistedCount}</strong>
+                  Urges Defeated: <strong style={{ color: 'var(--text)' }}>{vaultData.urgesResistedCount}</strong>
                 </span>
                 <span>
-                  Slips Logged: <strong style={{ color: '#fff' }}>{insights?.totalSlips ?? 0}</strong>
+                  Slips Logged: <strong style={{ color: 'var(--text)' }}>{insights?.totalSlips ?? 0}</strong>
                 </span>
               </div>
 
@@ -459,13 +459,13 @@ export const PrivateVaultModal: React.FC<PrivateVaultModalProps> = ({
                 <div style={{ fontSize: '0.83rem', color: 'var(--text-muted)' }}>
                   {insights.topTrigger && (
                     <div>
-                      Main trigger: <strong style={{ color: '#fff' }}>{insights.topTrigger}</strong>
+                      Main trigger: <strong style={{ color: 'var(--text)' }}>{insights.topTrigger}</strong>
                     </div>
                   )}
                   {insights.peakRiskHour !== null && (
                     <div>
                       Peak risk hour:{' '}
-                      <strong style={{ color: '#fff' }}>
+                      <strong style={{ color: 'var(--text)', fontFamily: 'var(--font-mono)' }}>
                         {String(insights.peakRiskHour).padStart(2, '0')}:00–
                         {String((insights.peakRiskHour + 1) % 24).padStart(2, '0')}:00
                       </strong>{' '}

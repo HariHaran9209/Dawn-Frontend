@@ -151,9 +151,10 @@ export const CoachModal: React.FC<CoachModalProps> = ({
                   alignSelf: m.role === 'user' ? 'flex-end' : 'flex-start',
                   maxWidth: '85%',
                   padding: '10px 14px',
-                  borderRadius: 16,
+                  borderRadius: 'var(--radius-sm)',
                   background:
-                    m.role === 'user' ? 'var(--primary-container)' : 'var(--surface-variant)',
+                    m.role === 'user' ? 'var(--accent-dim)' : 'var(--surface-variant)',
+                  border: m.role === 'user' ? '1px solid var(--accent-border)' : '1px solid var(--outline)',
                   whiteSpace: 'pre-wrap',
                   fontSize: '0.9rem',
                   lineHeight: 1.45,

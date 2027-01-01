@@ -128,7 +128,7 @@ export const FoodTrackerPanel: React.FC<FoodTrackerPanelProps> = ({
         <div className="progress-track">
           <div
             className="progress-fill"
-            style={{ width: `${healthyPct}%`, background: '#ffffff' }}
+            style={{ width: `${healthyPct}%`, background: 'var(--accent)' }}
           />
         </div>
 
@@ -196,7 +196,7 @@ export const FoodTrackerPanel: React.FC<FoodTrackerPanelProps> = ({
                 onClick={() => onLogFoodItem(food, selectedSlot, 1)}
               >
                 <Plus size={13} />
-                <strong style={{ color: '#fff' }}>{food.name}</strong>
+                <strong style={{ color: 'var(--text)' }}>{food.name}</strong>
                 <span style={{ color: 'var(--text-muted)' }}>
                   ({food.calories} kcal • {food.healthTag === 'HEALTHY' ? 'Healthy' : 'Unhealthy'})
                 </span>
@@ -249,7 +249,7 @@ export const FoodTrackerPanel: React.FC<FoodTrackerPanelProps> = ({
                 >
                   <Star
                     size={15}
-                    fill={food.isCommonlyEaten ? '#ffffff' : 'none'}
+                    fill={food.isCommonlyEaten ? 'var(--accent)' : 'none'}
                   />
                 </button>
               </div>

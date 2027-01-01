@@ -661,9 +661,9 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
                               alignItems: 'flex-start',
                               gap: 10,
                               padding: '10px 12px',
-                              borderRadius: 14,
+                              borderRadius: 'var(--radius-sm)',
                               background: item.isCompleted
-                                ? 'rgba(255,255,255,0.025)'
+                                ? 'var(--surface-variant)'
                                 : 'var(--surface)',
                               border: '1px solid var(--outline)',
                               cursor: 'pointer',
@@ -680,7 +680,7 @@ export const QuestionBankPanel: React.FC<QuestionBankPanelProps> = ({
                                 padding: 0,
                                 marginTop: 2,
                                 cursor: 'pointer',
-                                color: item.isCompleted ? '#ffffff' : 'var(--text-muted)',
+                                color: item.isCompleted ? 'var(--accent)' : 'var(--text-muted)',
                                 flexShrink: 0,
                               }}
                               onClick={(e) => {

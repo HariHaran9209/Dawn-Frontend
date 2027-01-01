@@ -641,7 +641,7 @@ export const App: React.FC = () => {
 
   return (
     <div className="app-shell">
-      {/* Desktop Sidebar + Docked Widget */}
+      {/* Desktop Architectural Rail + Telemetry Dock */}
       <aside className="sidebar">
         <div className="brand-row">
           <h1
@@ -654,7 +654,7 @@ export const App: React.FC = () => {
           <span className="pill pill-primary">{dayBadgeText}</span>
         </div>
 
-        {/* Docked Widget */}
+        {/* Live Telemetry Dock */}
         <div
           className="dock-widget"
           onClick={() => {
@@ -663,37 +663,44 @@ export const App: React.FC = () => {
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span className="pill pill-primary">{dayBadgeText.toUpperCase()}</span>
-            <span style={{ fontSize: '0.7rem', color: 'var(--primary)' }}>Timetable →</span>
+            <span className="mono" style={{ fontSize: '0.68rem', color: 'var(--accent)', fontWeight: 700 }}>
+              {dayBadgeText.toUpperCase()}
+            </span>
+            <span className="mono" style={{ fontSize: '0.68rem', color: 'var(--text-dim)' }}>SCHEDULE →</span>
           </div>
           {classStatus.currentClass ? (
             <>
               <div style={{ fontWeight: 700, fontSize: '0.95rem' }}>
                 {classStatus.currentClass.subject.shortName}
               </div>
-              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+              <div className="mono" style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
                 {classStatus.currentClass.period.startTime}–
                 {classStatus.currentClass.period.endTime}
               </div>
-              <div style={{ fontWeight: 800, color: 'var(--mint)', fontSize: '1.05rem' }}>
-                {formatDurationHms(classStatus.remainingSecondsInCurrent)} left
+              <div className="mono" style={{ fontWeight: 700, color: 'var(--accent)', fontSize: '1.1rem' }}>
+                {formatDurationHms(classStatus.remainingSecondsInCurrent)}
               </div>
             </>
           ) : (
             <>
               <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>
-                {activeWidgetMeta.emoji} {activeWidgetMeta.label}
+                {activeWidgetMeta.label}
               </div>
-              <div className="chip-row" onClick={(e) => e.stopPropagation()}>
-                {WIDGET_ACTIVITIES.slice(0, 3).map((act) => (
+              <div className="seg-bar" onClick={(e) => e.stopPropagation()}>
+                {[
+                  { value: 'SLEEP' as TimeCategory, short: 'SLP' },
+                  { value: 'STUDY' as TimeCategory, short: 'STY' },
+                  { value: 'PROJECT' as TimeCategory, short: 'COD' },
+                  { value: 'LEISURE' as TimeCategory, short: 'BRK' },
+                ].map((act) => (
                   <button
                     key={act.value}
                     type="button"
-                    className={`chip ${data.currentWidgetActivity === act.value ? 'active' : ''}`}
-                    style={{ padding: '4px 8px', fontSize: '0.72rem' }}
+                    className={`seg-item ${data.currentWidgetActivity === act.value ? 'active' : ''}`}
+                    style={{ padding: '5px 4px', fontSize: '0.66rem' }}
                     onClick={() => handleSelectWidgetActivity(act.value)}
                   >
-                    {act.emoji} {act.label}
+                    {act.short}
                   </button>
                 ))}
               </div>
@@ -701,19 +708,21 @@ export const App: React.FC = () => {
           )}
           {classStatus.nextClass && (
             <div
+              className="mono"
               style={{
-                fontSize: '0.76rem',
+                fontSize: '0.72rem',
                 color: 'var(--text-muted)',
-                borderTop: '1px solid var(--outline)',
+                borderTop: '1px solid var(--border)',
                 paddingTop: 6,
               }}
             >
-              Next: <strong style={{ color: 'var(--text)' }}>{classStatus.nextClass.subject.shortName}</strong> @{' '}
+              NEXT: <strong style={{ color: 'var(--text)' }}>{classStatus.nextClass.subject.shortName}</strong> @{' '}
               {classStatus.nextClass.period.startTime}
             </div>
           )}
         </div>
 
+        <span className="rail-section-label">Workspace</span>
         <nav className="nav-list" aria-label="Primary navigation">
           {navItems.map(({ id, label, Icon }) => (
             <button
@@ -723,19 +732,19 @@ export const App: React.FC = () => {
               aria-current={tab === id ? 'page' : undefined}
               onClick={() => setTab(id)}
             >
-              <Icon size={18} />
+              <Icon size={16} />
               <span>{label}</span>
             </button>
           ))}
         </nav>
 
-        <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 6, borderTop: '1px solid var(--border)', paddingTop: 12 }}>
           <button
             type="button"
             className="btn"
             onClick={() => setSettingsOpen(true)}
           >
-            <Settings size={16} /> Settings
+            <Settings size={15} /> Settings
           </button>
           <button
             type="button"
@@ -745,11 +754,11 @@ export const App: React.FC = () => {
               setCoachOpen(true);
             }}
           >
-            <Sparkles size={16} /> AI Discipline Coach
+            <Sparkles size={15} /> Discipline Coach
           </button>
           <button
             type="button"
-            className="btn"
+            className="btn btn-ghost"
             onClick={() => {
               if (debounceSyncTimerRef.current !== null) {
                 window.clearTimeout(debounceSyncTimerRef.current);
@@ -763,7 +772,7 @@ export const App: React.FC = () => {
               setToast('Reset all modules to clean defaults.');
             }}
           >
-            <RotateCcw size={15} /> Reset Data
+            <RotateCcw size={14} /> Reset Data
           </button>
         </div>
       </aside>
@@ -773,26 +782,17 @@ export const App: React.FC = () => {
         <header className="topbar">
           <div className="topbar-left">
             <strong
-              style={{ fontSize: '1.05rem', letterSpacing: '-0.01em', userSelect: 'none' }}
+              style={{ fontSize: '0.96rem', letterSpacing: '0.02em', userSelect: 'none' }}
               onClick={handleSecretBrandTap}
             >
               {navItems.find((n) => n.id === tab)?.label}
             </strong>
             <span className="pill">{dayBadgeText}</span>
             <span className="pill">
-              <span
-                className="dot"
-                style={{
-                  background: isOnLeaveToday ? 'rgba(255, 255, 255, 0.45)' : '#ffffff',
-                  boxShadow: isOnLeaveToday
-                    ? 'none'
-                    : '0 0 8px rgba(255, 255, 255, 0.65)',
-                }}
-              />
               {isOnLeaveToday ? 'GPS PAUSED' : data.activeLocation}
             </span>
             {data.config.examPauseMode !== 'NONE' && (
-              <span className="pill pill-purple">{data.config.examPauseMode} Window</span>
+              <span className="pill pill-primary">{data.config.examPauseMode} WINDOW</span>
             )}
           </div>
           <div className="topbar-right">

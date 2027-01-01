@@ -335,7 +335,7 @@ export const ExpenseManagerPanel: React.FC<ExpenseManagerPanelProps> = ({
                       </strong>
                     </div>
                     <div className="progress-track">
-                      <div className="progress-fill" style={{ width: `${pct}%`, background: '#ffffff' }} />
+                      <div className="progress-fill" style={{ width: `${pct}%`, background: 'var(--accent)' }} />
                     </div>
                   </div>
                 );
@@ -358,8 +358,8 @@ export const ExpenseManagerPanel: React.FC<ExpenseManagerPanelProps> = ({
                     justifyContent: 'space-between',
                     alignItems: 'center',
                     padding: '8px 10px',
-                    borderRadius: 12,
-                    background: 'rgba(255, 255, 255, 0.04)',
+                    borderRadius: 'var(--radius-sm)',
+                    background: 'var(--surface-variant)',
                     border: '1px solid var(--outline)',
                   }}
                 >
@@ -433,8 +433,8 @@ export const ExpenseManagerPanel: React.FC<ExpenseManagerPanelProps> = ({
                     justifyContent: 'space-between',
                     gap: 10,
                     padding: '10px 12px',
-                    borderRadius: 14,
-                    background: 'rgba(255, 255, 255, 0.04)',
+                    borderRadius: 'var(--radius-sm)',
+                    background: 'var(--surface-variant)',
                     border: '1px solid var(--outline)',
                   }}
                 >

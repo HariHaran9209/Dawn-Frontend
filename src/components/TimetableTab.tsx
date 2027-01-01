@@ -369,18 +369,19 @@ export const TimetableTab: React.FC<TimetableTabProps> = ({
             {selectedSchedule.examOnDay && (
               <div
                 style={{
-                  background: 'rgba(255, 255, 255, 0.08)',
-                  border: '1px solid rgba(255, 255, 255, 0.2)',
-                  borderRadius: 16,
+                  background: 'var(--surface-variant)',
+                  border: '1px solid var(--outline-strong)',
+                  borderLeft: '2px solid var(--accent)',
+                  borderRadius: 'var(--radius-sm)',
                   padding: '10px 14px',
                 }}
               >
-                <div style={{ fontWeight: 700, color: 'var(--purple)' }}>
+                <div style={{ fontWeight: 600, color: 'var(--accent)' }}>
                   {selectedSchedule.examOnDay.customSubjectName?.trim() ||
                     subjectMap.get(selectedSchedule.examOnDay.subjectId)?.name ||
                     selectedSchedule.examOnDay.subjectId}
                 </div>
-                <div style={{ fontSize: '0.84rem' }}>
+                <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
                   {selectedSchedule.examOnDay.title} • {selectedSchedule.examOnDay.startTime}–
                   {selectedSchedule.examOnDay.endTime}
                 </div>
@@ -390,13 +391,14 @@ export const TimetableTab: React.FC<TimetableTabProps> = ({
             {selectedSchedule.gapDayInfo?.mode === 'COACHING_CLASS' && (
               <div
                 style={{
-                  background: 'rgba(255, 255, 255, 0.085)',
-                  border: '1px solid rgba(255, 255, 255, 0.2)',
-                  borderRadius: 16,
+                  background: 'var(--surface-variant)',
+                  border: '1px solid var(--outline-strong)',
+                  borderLeft: '2px solid var(--primary)',
+                  borderRadius: 'var(--radius-sm)',
                   padding: '10px 14px',
                 }}
               >
-                <div style={{ fontWeight: 700, color: 'var(--primary)' }}>
+                <div style={{ fontWeight: 600, color: 'var(--text)' }}>
                   Coaching Class: {selectedSchedule.gapDayInfo.coachingSubjectName}
                 </div>
                 <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
@@ -434,10 +436,10 @@ export const TimetableTab: React.FC<TimetableTabProps> = ({
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                       <div
                         style={{
-                          width: 4,
+                          width: 2,
                           height: 36,
-                          borderRadius: 99,
-                          background: 'rgba(255, 255, 255, 0.35)',
+                          borderRadius: 1,
+                          background: 'var(--outline-strong)',
                         }}
                       />
                       <div>
@@ -470,20 +472,20 @@ export const TimetableTab: React.FC<TimetableTabProps> = ({
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     borderColor: isCurrent
-                      ? 'rgba(255, 255, 255, 0.42)'
+                      ? 'var(--accent)'
                       : isNext
-                        ? 'rgba(255, 255, 255, 0.28)'
+                        ? 'var(--outline-strong)'
                         : 'var(--outline)',
-                    background: isCurrent ? 'rgba(255, 255, 255, 0.095)' : 'var(--surface)',
+                    background: isCurrent ? 'var(--surface-elevated)' : 'var(--surface)',
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                     <div
                       style={{
-                        width: 4,
-                        height: 46,
-                        borderRadius: 99,
-                        background: isCurrent ? '#ffffff' : 'rgba(255, 255, 255, 0.35)',
+                        width: 2,
+                        height: 44,
+                        borderRadius: 1,
+                        background: isCurrent ? 'var(--accent)' : 'var(--outline-strong)',
                       }}
                     />
                     <div>
@@ -632,17 +634,18 @@ export const TimetableTab: React.FC<TimetableTabProps> = ({
           <div
             className="card"
             style={{
-              background: 'linear-gradient(145deg, rgba(255, 255, 255, 0.095) 0%, rgba(255, 255, 255, 0.03) 100%)',
-              borderColor: 'rgba(255, 255, 255, 0.2)',
+              background: 'var(--surface-elevated)',
+              borderColor: 'var(--outline-strong)',
+              borderLeft: '2px solid var(--accent)',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--amber)', fontWeight: 700, fontSize: '0.82rem' }}>
-              <Timer size={16} />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--accent)', fontWeight: 600, fontSize: '0.78rem', fontFamily: 'var(--font-mono)', letterSpacing: '0.06em' }}>
+              <Timer size={15} />
               TIMER TILL NEXT EXAM
             </div>
             {nextExam ? (
               <>
-                <div style={{ fontSize: '2rem', fontWeight: 800 }}>
+                <div style={{ fontSize: '2rem', fontWeight: 600, fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', letterSpacing: '-0.02em' }}>
                   {formatDurationHms(nextExam.remainingSeconds)}
                 </div>
                 <div style={{ fontWeight: 600 }}>
@@ -1229,13 +1232,13 @@ export const TimetableTab: React.FC<TimetableTabProps> = ({
               <div
                 className="card"
                 style={{
-                  background: 'rgba(255, 255, 255, 0.075)',
-                  borderColor: 'rgba(255, 255, 255, 0.22)',
+                  background: 'var(--surface-variant)',
+                  borderColor: 'var(--outline-strong)',
                   padding: 12,
                 }}
               >
                 <div>
-                  <strong style={{ fontSize: '0.92rem', color: 'var(--primary)' }}>
+                  <strong style={{ fontSize: '0.9rem', color: 'var(--text)' }}>
                     Exam Gap Days Detected ({detectedGaps.length})
                   </strong>
                   <p className="section-subtitle">
@@ -1248,7 +1251,8 @@ export const TimetableTab: React.FC<TimetableTabProps> = ({
                       key={gap.dateIso}
                       style={{
                         background: 'var(--surface)',
-                        borderRadius: 12,
+                        border: '1px solid var(--outline)',
+                        borderRadius: 'var(--radius-sm)',
                         padding: 10,
                         display: 'flex',
                         flexDirection: 'column',
