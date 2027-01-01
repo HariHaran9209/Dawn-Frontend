@@ -373,6 +373,8 @@ export const App: React.FC = () => {
   ) => {
     updateData((d) => ({
       ...d,
+      currentWidgetActivity: category,
+      widgetActivityStartedAtEpochMillis: null,
       activeTimer: {
         category,
         label: `5m Spark: ${title}`,
@@ -1619,25 +1621,39 @@ export const App: React.FC = () => {
               onSaveZoneManual={handleSaveZoneManual}
               onClearZone={handleClearZone}
               onFetchWatchGps={handleFetchWatchGps}
-              onSelectTimerCategory={(cat: TimeCategory) =>
-                updateData((d) => ({
-                  ...d,
-                  activeTimer: {
-                    ...d.activeTimer,
-                    category: cat,
-                    label: `${cat} Session`,
-                  },
-                }))
-              }
+              onSelectTimerCategory={(cat: TimeCategory) => {
+                let loggedMsg = '';
+                updateData((d) => {
+                  if (d.activeTimer.isRunning || d.widgetActivityStartedAtEpochMillis) {
+                    const res = switchWidgetActivityAndLog(d, cat, Date.now(), `${cat} Session`, null);
+                    if (res.loggedMinutes > 0 && res.loggedCategory) {
+                      loggedMsg = ` (auto-logged ${res.loggedMinutes}m ${res.loggedCategory})`;
+                    }
+                    return res.data;
+                  }
+                  return {
+                    ...d,
+                    currentWidgetActivity: cat,
+                    activeTimer: {
+                      ...d.activeTimer,
+                      category: cat,
+                      label: `${cat} Session`,
+                    },
+                  };
+                });
+                if (loggedMsg) setToast(`Switched to ${cat}${loggedMsg}.`);
+              }}
               onToggleTimerRunning={() =>
                 updateData((d) => {
                   const t = d.activeTimer;
+                  const nowMs = Date.now();
                   if (t.isRunning && t.startedAtEpochMillis) {
                     const elapsed =
                       t.accumulatedSeconds +
-                      Math.max(0, Math.floor((Date.now() - t.startedAtEpochMillis) / 1000));
+                      Math.max(0, Math.floor((nowMs - t.startedAtEpochMillis) / 1000));
                     return {
                       ...d,
+                      widgetActivityStartedAtEpochMillis: null,
                       activeTimer: {
                         ...t,
                         isRunning: false,
@@ -1648,10 +1664,12 @@ export const App: React.FC = () => {
                   }
                   return {
                     ...d,
+                    currentWidgetActivity: t.category,
+                    widgetActivityStartedAtEpochMillis: nowMs - t.accumulatedSeconds * 1000,
                     activeTimer: {
                       ...t,
                       isRunning: true,
-                      startedAtEpochMillis: Date.now(),
+                      startedAtEpochMillis: nowMs,
                     },
                   };
                 })
@@ -1659,11 +1677,13 @@ export const App: React.FC = () => {
               onResetTimer={() =>
                 updateData((d) => ({
                   ...d,
+                  widgetActivityStartedAtEpochMillis: null,
                   activeTimer: {
                     ...d.activeTimer,
                     isRunning: false,
                     accumulatedSeconds: 0,
                     startedAtEpochMillis: null,
+                    targetSeconds: 0,
                   },
                 }))
               }
@@ -1673,6 +1693,7 @@ export const App: React.FC = () => {
                 const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
                 updateData((d) => ({
                   ...d,
+                  widgetActivityStartedAtEpochMillis: null,
                   timeLogs: [
                     {
                       id: `tl_${Date.now()}`,
@@ -1689,6 +1710,7 @@ export const App: React.FC = () => {
                     isRunning: false,
                     accumulatedSeconds: 0,
                     startedAtEpochMillis: null,
+                    targetSeconds: 0,
                   },
                 }));
                 setToast(`Logged ${mins}m under ${data.activeTimer.category}.`);

@@ -198,16 +198,27 @@ const WIDGET_ACTIVITY_LABELS: Record<TimeCategory, string> = {
 export function switchWidgetActivityAndLog(
   data: FollowUpAppData,
   nextActivity: TimeCategory,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  labelOverride?: string,
+  subjectId: string | null = null
 ): { data: FollowUpAppData; loggedMinutes: number; loggedCategory: TimeCategory | null } {
-  const prevActivity = data.currentWidgetActivity;
-  const startedAt = data.widgetActivityStartedAtEpochMillis ?? null;
+  const timer = data.activeTimer;
+  const prevCategory =
+    timer.isRunning && !data.widgetActivityStartedAtEpochMillis
+      ? timer.category
+      : data.currentWidgetActivity;
+  const startedAt =
+    data.widgetActivityStartedAtEpochMillis ?? (timer.isRunning ? timer.startedAtEpochMillis : null);
+  const extraAccSecs =
+    timer.isRunning && !data.widgetActivityStartedAtEpochMillis ? timer.accumulatedSeconds : 0;
+
   let nextLogs = data.timeLogs;
   let loggedMinutes = 0;
   let loggedCategory: TimeCategory | null = null;
 
-  if (startedAt !== null && startedAt > 0 && nowMs > startedAt) {
-    const rawMins = Math.round((nowMs - startedAt) / 60000);
+  if (startedAt !== null && startedAt > 0 && nowMs >= startedAt) {
+    const totalSecs = Math.floor((nowMs - startedAt) / 1000) + extraAccSecs;
+    const rawMins = Math.round(totalSecs / 60);
     if (rawMins >= 1) {
       const clampedMins = Math.min(MAX_AUTO_ACTIVITY_MINUTES, rawMins);
       const nowDate = new Date(nowMs);
@@ -217,26 +228,36 @@ export function switchWidgetActivityAndLog(
         startDate.getMinutes()
       ).padStart(2, '0')}`;
       const newEntry: TimeLogEntry = {
-        id: `tl_act_${startedAt}_${prevActivity}`,
-        category: prevActivity,
-        label: WIDGET_ACTIVITY_LABELS[prevActivity] ?? prevActivity,
+        id: `tl_act_${startedAt}_${prevCategory}`,
+        category: prevCategory,
+        label: WIDGET_ACTIVITY_LABELS[prevCategory] ?? prevCategory,
         dateIso,
         durationMinutes: clampedMins,
         startTime: startHHMM,
-        subjectId: null,
+        subjectId: timer.subjectId ?? null,
       };
       nextLogs = [newEntry, ...data.timeLogs.filter((l) => l.id !== newEntry.id)];
       loggedMinutes = clampedMins;
-      loggedCategory = prevActivity;
+      loggedCategory = prevCategory;
     }
   }
 
+  const resolvedLabel = labelOverride?.trim() || WIDGET_ACTIVITY_LABELS[nextActivity] || nextActivity;
   return {
     data: {
       ...data,
       timeLogs: nextLogs,
       currentWidgetActivity: nextActivity,
       widgetActivityStartedAtEpochMillis: nowMs,
+      activeTimer: {
+        category: nextActivity,
+        label: resolvedLabel,
+        subjectId,
+        isRunning: true,
+        accumulatedSeconds: 0,
+        startedAtEpochMillis: nowMs,
+        targetSeconds: 0,
+      },
     },
     loggedMinutes,
     loggedCategory,

@@ -37,6 +37,9 @@ test('switchWidgetActivityAndLog closes previous session into timeLogs automatic
   assert.equal(res.loggedCategory, 'STUDY');
   assert.equal(res.data.currentWidgetActivity, 'PROJECT');
   assert.equal(res.data.widgetActivityStartedAtEpochMillis, endMs);
+  assert.equal(res.data.activeTimer.category, 'PROJECT');
+  assert.equal(res.data.activeTimer.isRunning, true);
+  assert.equal(res.data.activeTimer.startedAtEpochMillis, endMs);
   assert.equal(res.data.timeLogs.length, 1);
   assert.equal(res.data.timeLogs[0].durationMinutes, 45);
 });
