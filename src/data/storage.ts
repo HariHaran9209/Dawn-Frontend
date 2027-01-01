@@ -110,6 +110,7 @@ function migrateLoadedState(parsed: Partial<FollowUpAppData> & { classmates?: un
           ? parsed.foodCatalog
           : createDefaultFoodCatalog(),
       foodLogs: Array.isArray(parsed.foodLogs) ? parsed.foodLogs : [],
+      waterLogs: Array.isArray(parsed.waterLogs) ? parsed.waterLogs : [],
       workoutExercises:
         Array.isArray(parsed.workoutExercises) && parsed.workoutExercises.length > 0
           ? parsed.workoutExercises
@@ -149,6 +150,8 @@ function migrateLoadedState(parsed: Partial<FollowUpAppData> & { classmates?: un
       autoLogScheduleEnabled: parsed.autoLogScheduleEnabled ?? true,
       dailyGoalCalories: Number(parsed.dailyGoalCalories) || 2100,
       dailyGoalProtein: Number(parsed.dailyGoalProtein) || 75,
+      dailyGoalWaterMl: Number(parsed.dailyGoalWaterMl) || 3000,
+      waterBottleSizeMl: Number(parsed.waterBottleSizeMl) || 500,
       backendUrl: parsed.backendUrl ?? seed.backendUrl,
       activeTimer: {
         ...seed.activeTimer,
@@ -205,6 +208,7 @@ const SYNC_ID_COLLECTIONS = [
   'dailyHabits',
   'foodCatalog',
   'foodLogs',
+  'waterLogs',
   'workoutExercises',
   'timeLogs',
   'sharedNotes',
@@ -230,6 +234,8 @@ const SYNC_TRACKED_SECTIONS = [
   'autoLogScheduleEnabled',
   'dailyGoalCalories',
   'dailyGoalProtein',
+  'dailyGoalWaterMl',
+  'waterBottleSizeMl',
   'activeLocation',
   'locationTimeWindows',
 ] as const;

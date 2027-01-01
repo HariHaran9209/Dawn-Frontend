@@ -31,6 +31,7 @@ import {
 import {
   computeExamPrepPlans,
   computeMomentumSummary,
+  computeTodayWaterSummary,
   computeWeeklyInsights,
   resolveNextBestAction,
 } from '../domain/productivityEngine';
@@ -53,6 +54,8 @@ interface TodayTabProps {
   onToggleDailyHabit: (id: string) => void;
   onOpenWorkouts: () => void;
   onOpenFood: () => void;
+  onOpenWater: () => void;
+  onAddWaterBottle: () => void;
   onOpenExpenses: () => void;
   onSetExamPauseMode: (mode: ExamPauseMode) => void;
   onMarkTodayPresent: () => void;
@@ -94,6 +97,8 @@ export const TodayTab: React.FC<TodayTabProps> = ({
   onToggleDailyHabit,
   onOpenWorkouts,
   onOpenFood,
+  onOpenWater,
+  onAddWaterBottle,
   onOpenExpenses,
   onSetExamPauseMode,
   onMarkTodayPresent,
@@ -131,6 +136,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
   const workoutDoneCount = data.workoutExercises.filter((e) => e.completedDateIso === todayIso).length;
   const workoutTotalCount = data.workoutExercises.length;
   const habitsDoneCount = data.dailyHabits.filter((h) => h.completedDateIso === todayIso).length;
+  const waterSummary = computeTodayWaterSummary(data, todayIso);
   const expenseSummary = computeExpenseSummary(
     data.expenseEntries ?? [],
     todayIso.slice(0, 7),
@@ -389,6 +395,14 @@ export const TodayTab: React.FC<TodayTabProps> = ({
             <button type="button" className="btn" onClick={onOpenFood}>
               + Meal
             </button>
+            <button
+              type="button"
+              className="btn"
+              style={{ borderColor: 'var(--accent-border)', color: 'var(--accent)' }}
+              onClick={onAddWaterBottle}
+            >
+              + {waterSummary.bottleSizeMl}ml Water
+            </button>
             <button type="button" className="btn" onClick={onOpenGlobalSearch}>
               <Search size={13} /> Search All
             </button>
@@ -453,7 +467,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
           </span>
         </div>
 
-        <div className="metric-ledger-cell" style={{ borderBottom: 'none' }} onClick={onOpenFood}>
+        <div className="metric-ledger-cell" onClick={onOpenFood}>
           <span className="mono" style={{ fontSize: '0.68rem', color: 'var(--text-dim)' }}>NUTRITION</span>
           <span className="metric-value">{todayCalories}</span>
           <span style={{ fontSize: '0.73rem', color: 'var(--text-muted)' }}>
@@ -461,7 +475,22 @@ export const TodayTab: React.FC<TodayTabProps> = ({
           </span>
         </div>
 
-        <div className="metric-ledger-cell" style={{ borderBottom: 'none' }} onClick={onOpenWorkouts}>
+        <div className="metric-ledger-cell" onClick={onOpenWater}>
+          <span className="mono" style={{ fontSize: '0.68rem', color: 'var(--text-dim)' }}>
+            WATER ({waterSummary.bottleSizeMl}ML)
+          </span>
+          <span
+            className="metric-value"
+            style={{ color: waterSummary.totalMl >= waterSummary.goalMl ? 'var(--mint)' : 'var(--accent)' }}
+          >
+            {waterSummary.totalMl} ml
+          </span>
+          <span style={{ fontSize: '0.73rem', color: 'var(--text-muted)' }}>
+            {waterSummary.bottlesCount}/{waterSummary.goalBottles} bottles · Goal {waterSummary.goalMl} ml
+          </span>
+        </div>
+
+        <div className="metric-ledger-cell" onClick={onOpenWorkouts}>
           <span className="mono" style={{ fontSize: '0.68rem', color: 'var(--text-dim)' }}>WORKOUTS</span>
           <span className="metric-value">
             {workoutDoneCount}/{workoutTotalCount}
@@ -481,6 +510,16 @@ export const TodayTab: React.FC<TodayTabProps> = ({
           </span>
           <span style={{ fontSize: '0.73rem', color: 'var(--text-muted)' }}>
             Month spent {formatRupees(expenseSummary.monthSpent)}
+          </span>
+        </div>
+
+        <div className="metric-ledger-cell" style={{ borderBottom: 'none' }} onClick={onOpenWorkouts}>
+          <span className="mono" style={{ fontSize: '0.68rem', color: 'var(--text-dim)' }}>HABITS</span>
+          <span className="metric-value">
+            {habitsDoneCount}/{data.dailyHabits.length}
+          </span>
+          <span style={{ fontSize: '0.73rem', color: 'var(--text-muted)' }}>
+            Constant daily checklist
           </span>
         </div>
 

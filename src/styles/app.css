@@ -336,7 +336,7 @@ textarea {
 /* Unified Horizontal Metric Ledger Strip */
 .metric-ledger {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   overflow: hidden;
@@ -358,7 +358,7 @@ textarea {
   background: var(--surface-variant);
 }
 
-.metric-ledger-cell:nth-child(4n) {
+.metric-ledger-cell:nth-child(3n) {
   border-right: none;
 }
 
@@ -813,6 +813,10 @@ textarea {
 
   .metric-ledger {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .metric-ledger-cell:nth-child(3n) {
+    border-right: 1px solid var(--border);
   }
 
   .metric-ledger-cell:nth-child(2n) {

@@ -49,6 +49,7 @@ import {
   TodoCategory,
 } from '../types/planner';
 import { FoodTrackerPanel } from './FoodTrackerPanel';
+import { WaterTrackerPanel } from './WaterTrackerPanel';
 import { WorkoutsPanel } from './WorkoutsPanel';
 import { ExpenseManagerPanel } from './ExpenseManagerPanel';
 import { QuestionBankPanel } from './QuestionBankPanel';
@@ -58,6 +59,7 @@ export type HubSubTab =
   | 'TODOS'
   | 'WORKOUTS'
   | 'FOOD'
+  | 'WATER'
   | 'EXPENSES'
   | 'TIME'
   | 'SYLLABUS'
@@ -101,6 +103,11 @@ interface HubTabProps {
   onLogFoodItem: (food: FoodItem, mealSlot: MealSlot, servings: number) => void;
   onToggleSkipMeal: (mealSlot: MealSlot) => void;
   onDeleteFoodLog: (logId: string) => void;
+  // Water Tracker
+  onAddWaterBottle: (amountMl?: number, label?: string) => void;
+  onUndoLastWater: () => void;
+  onDeleteWaterLog: (id: string) => void;
+  onUpdateWaterGoal: (dailyGoalWaterMl: number, waterBottleSizeMl: number) => void;
   // Expense Manager
   onAddExpense: (
     amount: number,
@@ -223,6 +230,10 @@ export const HubTab: React.FC<HubTabProps> = ({
   onLogFoodItem,
   onToggleSkipMeal,
   onDeleteFoodLog,
+  onAddWaterBottle,
+  onUndoLastWater,
+  onDeleteWaterLog,
+  onUpdateWaterGoal,
   onAddExpense,
   onAddIncome,
   onUpdateExpenseConfig,
@@ -376,6 +387,7 @@ export const HubTab: React.FC<HubTabProps> = ({
             ['TODOS', 'To-Do & GPS'],
             ['WORKOUTS', 'Workouts'],
             ['FOOD', 'Food'],
+            ['WATER', 'Water'],
             ['EXPENSES', 'Expenses'],
             ['TIME', 'Time Tracker'],
             ['SYLLABUS', 'Syllabus'],
@@ -414,6 +426,16 @@ export const HubTab: React.FC<HubTabProps> = ({
           onLogFoodItem={onLogFoodItem}
           onToggleSkipMeal={onToggleSkipMeal}
           onDeleteFoodLog={onDeleteFoodLog}
+        />
+      )}
+
+      {subTab === 'WATER' && (
+        <WaterTrackerPanel
+          data={data}
+          onAddWaterBottle={onAddWaterBottle}
+          onUndoLastWater={onUndoLastWater}
+          onDeleteWaterLog={onDeleteWaterLog}
+          onUpdateWaterGoal={onUpdateWaterGoal}
         />
       )}
 

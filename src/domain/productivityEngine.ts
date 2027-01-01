@@ -11,6 +11,7 @@ import type {
   QuestionBankItem,
   TimeCategory,
   TimeLogEntry,
+  WaterLogEntry,
 } from '../types/planner.ts';
 
 export interface ExamPrepPlan {
@@ -86,6 +87,7 @@ export interface GlobalSearchHit {
     | 'TODOS'
     | 'WORKOUTS'
     | 'FOOD'
+    | 'WATER'
     | 'EXPENSES'
     | 'TIME'
     | 'SYLLABUS'
@@ -94,7 +96,90 @@ export interface GlobalSearchHit {
     | 'JOURNAL';
 }
 
+export interface WaterDailySummary {
+  totalMl: number;
+  goalMl: number;
+  bottleSizeMl: number;
+  bottlesCount: number;
+  goalBottles: number;
+  progressRatio: number;
+}
+
+export function computeTodayWaterSummary(
+  data: FollowUpAppData,
+  todayIso: string = formatIsoDate(new Date())
+): WaterDailySummary {
+  const bottleSizeMl = Math.min(2000, Math.max(100, Number(data.waterBottleSizeMl) || 500));
+  const goalMl = Math.min(10000, Math.max(500, Number(data.dailyGoalWaterMl) || 3000));
+  const totalMl = Math.max(
+    0,
+    (data.waterLogs ?? [])
+      .filter((entry) => entry.dateIso === todayIso)
+      .reduce((sum, entry) => sum + (Number(entry.amountMl) || 0), 0)
+  );
+  const bottlesCount = Math.floor(totalMl / bottleSizeMl);
+  const goalBottles = Math.max(1, Math.ceil(goalMl / bottleSizeMl));
+  return {
+    totalMl,
+    goalMl,
+    bottleSizeMl,
+    bottlesCount,
+    goalBottles,
+    progressRatio: Math.min(1, totalMl / goalMl),
+  };
+}
+
 const MAX_AUTO_ACTIVITY_MINUTES = 14 * 60;
+
+export function addWaterIntake(
+  data: FollowUpAppData,
+  amountMl: number = Number(data.waterBottleSizeMl) || 500,
+  dateIso: string = formatIsoDate(new Date()),
+  label?: string,
+  nowMs: number = Date.now()
+): FollowUpAppData {
+  const safeAmount = Math.min(5000, Math.max(50, Math.round(amountMl)));
+  const bottleSize = Math.min(2000, Math.max(100, Number(data.waterBottleSizeMl) || 500));
+  const resolvedLabel =
+    label?.trim() ||
+    (safeAmount === bottleSize
+      ? `1 Bottle (${safeAmount} ml)`
+      : safeAmount === bottleSize * 2
+        ? `2 Bottles (${safeAmount} ml)`
+        : safeAmount === Math.round(bottleSize / 2)
+          ? `Half Bottle (${safeAmount} ml)`
+          : `+${safeAmount} ml`);
+
+  const entry: WaterLogEntry = {
+    id: `wt_${nowMs}_${Math.random().toString(36).slice(2, 6)}`,
+    dateIso,
+    amountMl: safeAmount,
+    label: resolvedLabel,
+    timestampEpochMillis: nowMs,
+  };
+  return {
+    ...data,
+    waterLogs: [entry, ...(data.waterLogs ?? [])],
+  };
+}
+
+export function undoLastWaterForDate(
+  data: FollowUpAppData,
+  dateIso: string = formatIsoDate(new Date())
+): FollowUpAppData {
+  const logs = data.waterLogs ?? [];
+  let latest: WaterLogEntry | null = null;
+  for (const item of logs) {
+    if (item.dateIso === dateIso && (!latest || item.timestampEpochMillis >= latest.timestampEpochMillis)) {
+      latest = item;
+    }
+  }
+  if (!latest) return data;
+  return {
+    ...data,
+    waterLogs: logs.filter((entry) => entry.id !== latest!.id),
+  };
+}
 
 const WIDGET_ACTIVITY_LABELS: Record<TimeCategory, string> = {
   SLEEP: 'Sleeping',

@@ -3,13 +3,16 @@ import test from 'node:test';
 import { createSeedData } from '../src/domain/seedData.ts';
 import { resolveClassStatusNow } from '../src/domain/dayOrderEngine.ts';
 import {
+  addWaterIntake,
   autoLogCompletedScheduleBlocks,
   computeExamPrepPlans,
   computeMomentumSummary,
+  computeTodayWaterSummary,
   computeWeeklyInsights,
   resolveNextBestAction,
   searchAcrossApp,
   switchWidgetActivityAndLog,
+  undoLastWaterForDate,
 } from '../src/domain/productivityEngine.ts';
 import {
   computeVaultInsights,
@@ -151,4 +154,26 @@ test('privateVault encrypts/decrypts with PIN and rejects wrong PIN', () => {
   const insights = computeVaultInsights(right, now + 60_000);
   assert.equal(insights.topTrigger, 'Phone in Bed');
   assert.equal(insights.peakRiskHour, 23);
+});
+
+test('water tracker adds 500ml bottles cumulatively and supports undo', () => {
+  const dateIso = '2026-11-02';
+  let data = createSeedData(dateIso);
+  assert.equal(data.waterBottleSizeMl, 500);
+  assert.equal(data.dailyGoalWaterMl, 3000);
+
+  data = addWaterIntake(data, 500, dateIso, undefined, 1000);
+  data = addWaterIntake(data, 500, dateIso, undefined, 2000);
+  data = addWaterIntake(data, 500, dateIso, undefined, 3000);
+
+  const summary = computeTodayWaterSummary(data, dateIso);
+  assert.equal(summary.totalMl, 1500);
+  assert.equal(summary.bottlesCount, 3);
+  assert.equal(summary.goalBottles, 6);
+  assert.equal(summary.progressRatio, 0.5);
+
+  data = undoLastWaterForDate(data, dateIso);
+  const afterUndo = computeTodayWaterSummary(data, dateIso);
+  assert.equal(afterUndo.totalMl, 1000);
+  assert.equal(afterUndo.bottlesCount, 2);
 });

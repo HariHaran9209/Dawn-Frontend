@@ -21,10 +21,13 @@ import {
 } from './domain/dayOrderEngine';
 import { computeExpenseSummary, ensureMonthlyDadAllowance, formatRupees } from './domain/expenseEngine';
 import {
+  addWaterIntake,
   autoLogCompletedScheduleBlocks,
   computeExamPrepPlans,
   computeMomentumSummary,
+  computeTodayWaterSummary,
   switchWidgetActivityAndLog,
+  undoLastWaterForDate,
 } from './domain/productivityEngine';
 import {
   evaluateSmartLocation,
@@ -595,6 +598,7 @@ export const App: React.FC = () => {
       realTodayIso.slice(0, 7),
       realTodayIso
     );
+    const waterSummary = computeTodayWaterSummary(data, realTodayIso);
     const momentum = computeMomentumSummary(data, realTodayIso);
     const examPlans = computeExamPrepPlans(data, nowTick);
     const topExamLine =
@@ -613,6 +617,7 @@ export const App: React.FC = () => {
       }`,
       `- Next Exam Readiness: ${topExamLine}`,
       `- Pending To-Dos: ${data.todos.filter((t) => !t.isCompleted).length} (Active zone: ${data.activeLocation})`,
+      `- Hydration: ${waterSummary.totalMl} / ${waterSummary.goalMl} ml (${waterSummary.bottlesCount}/${waterSummary.goalBottles} × ${waterSummary.bottleSizeMl}ml bottles)`,
       `- Wallet Balance: ${formatRupees(expSummary.availableBalance)} (Spent this month: ${formatRupees(expSummary.monthSpent)})`,
     ].join('\n');
   };
@@ -863,6 +868,18 @@ export const App: React.FC = () => {
               onOpenFood={() => {
                 setTab('HUB');
                 setHubSubTab('FOOD');
+              }}
+              onOpenWater={() => {
+                setTab('HUB');
+                setHubSubTab('WATER');
+              }}
+              onAddWaterBottle={() => {
+                const bottleSize = Math.min(2000, Math.max(100, Number(data.waterBottleSizeMl) || 500));
+                updateData((d) => addWaterIntake(d, bottleSize, realTodayIso));
+                const nextTotal = (data.waterLogs ?? [])
+                  .filter((w) => w.dateIso === realTodayIso)
+                  .reduce((s, w) => s + w.amountMl, 0) + bottleSize;
+                setToast(`+${bottleSize} ml logged — Today: ${nextTotal} ml`);
               }}
               onOpenExpenses={() => {
                 setTab('HUB');
@@ -1310,6 +1327,35 @@ export const App: React.FC = () => {
                   foodLogs: d.foodLogs.filter((l) => l.id !== logId),
                 }))
               }
+              onAddWaterBottle={(amountMl, label) => {
+                const bottleSize = Math.min(2000, Math.max(100, Number(data.waterBottleSizeMl) || 500));
+                const amt = Math.min(5000, Math.max(50, Number(amountMl) || bottleSize));
+                updateData((d) => addWaterIntake(d, amt, realTodayIso, label));
+                const nextTotal = (data.waterLogs ?? [])
+                  .filter((w) => w.dateIso === realTodayIso)
+                  .reduce((s, w) => s + w.amountMl, 0) + amt;
+                setToast(`+${amt} ml logged — Today: ${nextTotal} ml`);
+              }}
+              onUndoLastWater={() => {
+                const hadToday = (data.waterLogs ?? []).some((w) => w.dateIso === realTodayIso);
+                if (!hadToday) return;
+                updateData((d) => undoLastWaterForDate(d, realTodayIso));
+                setToast('Removed last water pour for today.');
+              }}
+              onDeleteWaterLog={(id) =>
+                updateData((d) => ({
+                  ...d,
+                  waterLogs: (d.waterLogs ?? []).filter((w) => w.id !== id),
+                }))
+              }
+              onUpdateWaterGoal={(dailyGoalWaterMl, waterBottleSizeMl) => {
+                updateData((d) => ({
+                  ...d,
+                  dailyGoalWaterMl,
+                  waterBottleSizeMl,
+                }));
+                setToast(`Hydration goal set to ${dailyGoalWaterMl} ml (${waterBottleSizeMl} ml bottle).`);
+              }}
               onAddExpense={(
                 amount: number,
                 title: string,

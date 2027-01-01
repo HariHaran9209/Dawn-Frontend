@@ -289,6 +289,14 @@ export interface FoodLogEntry {
   timestampEpochMillis: number;
 }
 
+export interface WaterLogEntry {
+  id: string;
+  dateIso: string;
+  amountMl: number;
+  label: string;
+  timestampEpochMillis: number;
+}
+
 export interface WorkoutExercise {
   id: string;
   name: string;
@@ -377,6 +385,7 @@ export interface FollowUpAppData {
   dailyHabits: DailyHabit[];
   foodCatalog: FoodItem[];
   foodLogs: FoodLogEntry[];
+  waterLogs: WaterLogEntry[];
   workoutExercises: WorkoutExercise[];
   workoutHistoryDates: string[];
   expenseEntries: ExpenseEntry[];
@@ -389,6 +398,8 @@ export interface FollowUpAppData {
   autoLogScheduleEnabled?: boolean;
   dailyGoalCalories?: number;
   dailyGoalProtein?: number;
+  dailyGoalWaterMl?: number;
+  waterBottleSizeMl?: number;
   syllabi: SubjectSyllabus[];
   sharedNotes: SharedNote[];
   journalEntries: JournalEntry[];
